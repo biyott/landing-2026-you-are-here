@@ -1124,42 +1124,46 @@ ui.share.addEventListener('click', async () => {
   }
 })
 
-// 이미지 저장: 한 점 단계에서 막 터진 뒤 펼쳐진 우주를 1200x1200 카드에 그려 PNG로 내려받는다.
+// 이미지 저장: 터진 뒤 열기가 조금 식어 빛깔과 모양이 밝게 드러난 우주를 1200x1200 카드에 그려 PNG로 내려받는다.
 function renderCard(u: Universe): HTMLCanvasElement {
   const S = 1200
   const out = document.createElement('canvas')
   out.width = S; out.height = S
   const c = out.getContext('2d')!
   const cx = S / 2, cy = 510
-  const targetR = [0, 355, 415, 460][u.stage]
+  const targetR = [0, 365, 425, 470][u.stage]
   const sc = targetR / Math.max(sim.spread, 1)
-  const dsc = sc * (0.28 / 0.55)
+  const dsc = sc * (0.36 / 0.62)
   const rot = view.rot + orbit.yaw
   const rc = Math.cos(rot), rs = Math.sin(rot)
   const t = sim.time
-  const TH = STAGE_HEAT[u.stage]
+  // 터진 직후(T=1)보다 아주 조금 뒤: 뜨거운 안개가 살짝 열리며 이 우주의 빛깔과 모양이 또렷해진다
+  const T = 0.64
+  const TH = T * STAGE_HEAT[u.stage]
+  const cool = clamp((0.85 - T) / 0.6)
   const glowImg = TH > 0.75 ? GLOW.white : TH > 0.5 ? GLOW.warm : GLOW.orange
   const bgGlow = TH > 0.8 ? GLOW.white : TH > 0.5 ? GLOW.warm : GLOW.orange
 
   c.fillStyle = '#000'
   c.fillRect(0, 0, S, S)
 
-  // 터진 직후의 뜨거운 바탕 빛과 이 우주의 빛깔
+  // 열기가 조금 식은 바탕 빛과 피어오르는 색 구름
   c.globalCompositeOperation = 'lighter'
-  glow(bgGlow, cx, cy, S * 1.05, 0.45, c)
-  glow(palGlow[0], cx, cy, S * 0.82, 0.22, c)
+  glow(bgGlow, cx, cy, S * 0.98, 0.25, c)
+  glow(palGlow[0], cx, cy, S * 0.82, 0.2, c)
   const ca = t * 0.079 * sim.swirl + rot, cc = Math.cos(ca), cs2 = Math.sin(ca)
   for (const cl of u.clouds) {
-    glow(palGlow[cl.hue % palGlow.length], cx + (cl.x * cc - cl.y * cs2) * sc, cy + (cl.x * cs2 + cl.y * cc) * sc, cl.r * sc, 0.08, c)
+    glow(palGlow[cl.hue % palGlow.length], cx + (cl.x * cc - cl.y * cs2) * sc, cy + (cl.x * cs2 + cl.y * cc) * sc, cl.r * sc, 0.14, c)
   }
   c.globalCompositeOperation = 'source-over'
 
-  // 터진 뒤 펼쳐진 배경 먼지 (십자 반짝이와 흰 티끌)
+  // 펼쳐진 배경 먼지 (이 우주의 빛깔이 은은하게 스민다)
   const n = sim.settledDustCount
-  const dc = tempRGB(1)
+  const dc = tempRGB(T)
+  const baseDust: RGB = [lerp(dc[0], 150, 1 - T), lerp(dc[1], 160, 1 - T), lerp(dc[2], 190, 1 - T)]
   for (let k = 0; k < 3; k++) {
-    c.fillStyle = css3(mix(dc, pal[k % pal.length], 0.14))
-    c.globalAlpha = 0.88
+    c.fillStyle = css3(mix(baseDust, pal[k % pal.length], cool * 0.72))
+    c.globalAlpha = 0.76
     for (let i = k; i < n; i += 3) {
       const x = cx + (sim.sdx[i] * rc - sim.sdy[i] * rs) * dsc
       const y = cy + (sim.sdx[i] * rs + sim.sdy[i] * rc) * dsc
@@ -1173,7 +1177,7 @@ function renderCard(u: Universe): HTMLCanvasElement {
     }
   }
 
-  // 터진 뒤 펼쳐진 덩어리 (한 점 단계의 빛 번짐과 모양 그대로)
+  // 펼쳐진 덩어리 (빛 번짐이 살짝 식어 제 빛깔과 모양이 밝게 빛난다)
   const stars = sim.stars
   const rScale = u.stage === 1 ? 1.02 : 1.15
   for (const b of sim.settledBlobs) {
@@ -1181,15 +1185,15 @@ function renderCard(u: Universe): HTMLCanvasElement {
     const y = cy + (b.x * rs + b.y * rc) * sc
     const r = Math.max(2, b.r * rScale)
     if (x < -r * 5 || x > S + r * 5 || y < -r * 5 || y > S + r * 5) continue
-    const bt = clamp(TH - Math.abs(b.tint) * 0.12)
+    const bt = clamp(TH - Math.abs(b.tint) * 0.12 * T)
     const pc = pal[b.hue % pal.length]
-    const col = mix(tempRGB(bt), pc, 0.28)
+    const col = mix(tempRGB(bt), pc, Math.max(cool * 0.85, 0.44))
     c.globalCompositeOperation = 'lighter'
-    glow(b.tint > 0.15 ? palGlow[b.hue % palGlow.length] : glowImg, x, y, r * 4.4, 0.44, c)
-    glow(palGlow[b.hue % palGlow.length], x, y, r * 2.4, 0.09, c)
+    glow(b.tint > 0.15 ? palGlow[b.hue % palGlow.length] : glowImg, x, y, r * 3.9, 0.26, c)
+    glow(palGlow[b.hue % palGlow.length], x, y, r * 2.4, 0.14, c)
     c.globalCompositeOperation = 'source-over'
-    c.globalAlpha = 1
-    drawShape(c, b.verts, x, y, r * 0.72, b.ang + rot, rgb(col))
+    c.globalAlpha = 0.94
+    drawShape(c, b.verts, x, y, r * 0.84, b.ang + rot, rgb(col))
   }
 
   // 켠 별이 있으면 함께 밝힌다
@@ -1208,8 +1212,8 @@ function renderCard(u: Universe): HTMLCanvasElement {
     c.fillRect(x - 0.8, y - L, 1.6, L * 2)
   }
 
-  // 뜨거움의 옅은 여운 안개 한 겹
-  glow(GLOW.white, cx, cy, S * 1.15, 0.045, c)
+  // 옅은 여운 안개 한 겹
+  glow(GLOW.warm, cx, cy, S * 1.1, 0.03, c)
   c.globalCompositeOperation = 'source-over'
   c.globalAlpha = 1
 
