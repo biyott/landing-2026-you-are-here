@@ -175,21 +175,21 @@ body.bright input[type='range']::-webkit-slider-runnable-track {
   50% { transform: scale(1.26); box-shadow: 0 0 40px color-mix(in srgb, var(--you1) 65%, transparent), inset 0 0 20px color-mix(in srgb, var(--you1) 26%, transparent); }
 }
 .pig {
-  position: absolute; right: calc(100% + 12px); top: 50%; display: none; align-items: center; gap: 4px;
+  position: absolute; right: 6px; top: calc(100% + 14px); display: none;
   white-space: nowrap; pointer-events: none; color: #f4f1ea; font-size: 13px;
-  transform: translateY(-50%);
 }
-#new-open.em .pig { display: flex; animation: pigbob 2.2s ease-in-out infinite; }
+#new-open.em .pig { display: block; animation: pigbob 2.2s ease-in-out infinite; }
 .pig b {
   font-weight: 500; letter-spacing: -0.01em; text-shadow: 0 0 2px #000, 0 0 12px rgba(0, 0, 0, 0.85);
-  padding: 8px 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); border: 1px solid var(--you1);
+  display: block; text-align: right; padding: 8px 14px; border-radius: 18px; background: rgba(0, 0, 0, 0.6); border: 1px solid var(--you1);
 }
-#new-open .pig svg { width: 72px; height: 38px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* 안내는 단추 아래에 뜨고, 감아 든 화살표가 위로 향해 단추를 가리킨다 */
+#new-open .pig svg { position: absolute; right: 2px; bottom: calc(100% - 12px); width: 44px; height: 23px; transform: rotate(-90deg); transform-origin: 50% 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pig .tail { stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw 1.3s var(--ease-out) 0.15s both; }
 .pig .head { opacity: 0; animation: drawhead 0.25s ease 1.2s both; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes drawhead { to { opacity: 1; } }
-@keyframes pigbob { 50% { transform: translateY(-50%) translateX(-5px); } }
+@keyframes pigbob { 50% { transform: translateY(-4px); } }
 #shelf-open .orbs { display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 4px; max-width: 40px; }
 #shelf-open .orbs:empty::before {
   content: ''; width: 10px; height: 10px; border-radius: 50%; border: 1px dashed rgba(244, 241, 234, 0.4);
@@ -720,12 +720,11 @@ body.bright #chapter { color: #4a2a12; }
   }
   .nav-item { height: 52px; padding: 0 2px; font-size: 11px; letter-spacing: calc(var(--ex, 0) * 0.06em); }
   .nav-visit { height: 52px; width: auto; padding: 0; }
-  #new-open.em .pig { right: 6px; top: calc(100% + 14px); bottom: auto; transform: none; animation: pigbobM 2.2s ease-in-out infinite; font-size: 11.5px; }
+  #new-open.em .pig { font-size: 10.5px; }
   .pig b { padding: 7px 12px; }
-  /* 안내는 단추 아래에 뜨고, 감아 든 화살표가 위로 향해 단추를 가리킨다 */
-  #new-open .pig svg { position: absolute; right: 2px; bottom: calc(100% - 12px); top: auto; width: 44px; height: 23px; transform: rotate(-90deg); transform-origin: 50% 100%; }
+  .pig b span { display: block; }
+  .pig b br { display: none; }
   #sound .sound-nudge { right: 6px; font-size: 12.5px; }
-@keyframes pigbobM { 50% { transform: translateY(-4px); } }
   .nav-item.on { font-size: 16px; }
   .nav-item::after { left: 10px; right: 10px; top: 6px; bottom: auto; height: 2px; }
   .nav-item.on::before { top: 3.5px; bottom: auto; left: calc(10px + (100% - 20px) * var(--k, 0)); }
