@@ -2,7 +2,7 @@
 
 빅뱅을 소개하는 한 장짜리 인터랙티브 랜딩 페이지. 방문자가 직접 우주를 터뜨리고, 스크롤로 138억 년을 내려간 뒤 "YOU ARE HERE"에 닿는다.
 
-- 배포 주소: https://biyott.github.io/landing-2026-you-are-here/
+- 배포 주소: https://you-here.ev1.life/ (GitHub Pages 사본: https://biyott.github.io/landing-2026-you-are-here/)
 
 ## 실행
 
