@@ -116,7 +116,7 @@ function drawShape(c: CanvasRenderingContext2D, v: Float32Array | null, x: numbe
   } else c.arc(x, y, r, 0, TAU)
   c.fill()
 }
-const rgb = (c: [number, number, number], a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`
+const rgb = (c: readonly [number, number, number], a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`
 
 // ── 상태 ──────────────────────────────────────────────────
 // 우주의 무게: 0(가볍게) ~ 2(묵직하게). 사이 값은 입자 수를 이어서 잇는다.
@@ -1130,115 +1130,314 @@ function renderCard(u: Universe): HTMLCanvasElement {
   const out = document.createElement('canvas')
   out.width = S; out.height = S
   const c = out.getContext('2d')!
-  const cx = S / 2, cy = 530
-  const sc = 440 / Math.max(sim.spread, 1)
-  const dsc = sc * 0.48
+  const cx = S / 2, cy = 505
+  const stageK = [0, 0.8, 0.92, 1.04][u.stage]
+  const sc = (420 * stageK) / Math.max(sim.spread, 1)
+  const dsc = sc * 0.5
   const rot = view.rot + orbit.yaw
   const rc = Math.cos(rot), rs = Math.sin(rot)
   const t = sim.time
   const TH = STAGE_HEAT[u.stage]
   const glowImg = TH > 0.75 ? GLOW.white : TH > 0.5 ? GLOW.warm : GLOW.orange
-  const flashCol = mix(u.stage === 1 ? [255, 176, 96] : u.stage === 2 ? [255, 228, 186] : [255, 255, 255], pal[0], 0.32)
+  const heatCol: RGB = u.stage === 1 ? [255, 174, 92] : u.stage === 2 ? [255, 224, 178] : [255, 248, 236]
+  const p0 = pal[0]
+  const p1 = pal[1 % pal.length]
+  const p2 = pal[2 % pal.length]
+  const flashCol = mix(heatCol, p0, 0.36)
+  const rr = makeRandom(u.seed ^ 0x2f6e2b1)
 
-  c.fillStyle = '#000'
+  // 1. 깊은 우주 바탕
+  const bg = c.createRadialGradient(cx, cy, 0, cx, cy, S * 0.78)
+  bg.addColorStop(0, rgb(mix([14, 12, 22], p0, 0.16)))
+  bg.addColorStop(0.55, '#05050a')
+  bg.addColorStop(1, '#000002')
+  c.fillStyle = bg
   c.fillRect(0, 0, S, S)
 
-  // 한 점 폭발 직후의 뜨거운 바탕 빛과 이 우주의 빛깔
+  // 먼 바깥 별빛 바탕
+  const { x: fx, y: fy, b: fb } = u.field
+  for (let i = 0; i < fx.length; i += 2) {
+    const sx = cx + (fx[i] * rc - fy[i] * rs) * sc * 0.36
+    const sy = cy + (fx[i] * rs + fy[i] * rc) * sc * 0.36
+    if (sx < 0 || sx > S || sy < 0 || sy > S) continue
+    const dist = Math.hypot(sx - cx, sy - cy)
+    if (dist < 200) continue
+    c.globalAlpha = Math.min(0.45, fb[i] * 0.5) * clamp((dist - 200) / 260)
+    c.fillStyle = i % 4 === 0 ? css3(mix(p1, [245, 242, 236], 0.5)) : 'rgb(240,238,232)'
+    const r = 0.8 + fb[i] * 1.2
+    c.fillRect(sx - r / 2, sy - r / 2, r, r)
+  }
+
+  // 2. 폭발 바깥 색 구름과 뜨거운 빛
   c.globalCompositeOperation = 'lighter'
-  glow(glowImg, cx, cy, S * 0.74, 0.44, c)
-  glow(palGlow[0], cx, cy, S * 0.62, 0.26, c)
+  glow(palGlow[2 % palGlow.length], cx, cy, S * 0.68 * stageK, 0.24, c)
+  glow(palGlow[1 % palGlow.length], cx, cy, S * 0.54 * stageK, 0.28, c)
+  glow(palGlow[0], cx, cy, S * 0.42 * stageK, 0.32, c)
+  glow(glowImg, cx, cy, S * 0.46 * stageK, 0.22, c)
+
   const ca = t * 0.079 * sim.swirl + rot, cc = Math.cos(ca), cs2 = Math.sin(ca)
   for (const cl of u.clouds) {
-    glow(palGlow[cl.hue % palGlow.length], cx + (cl.x * cc - cl.y * cs2) * sc, cy + (cl.x * cs2 + cl.y * cc) * sc, cl.r * sc, 0.09, c)
+    const gx = cx + (cl.x * cc - cl.y * cs2) * sc * 0.96
+    const gy = cy + (cl.x * cs2 + cl.y * cc) * sc * 0.96
+    glow(palGlow[cl.hue % palGlow.length], gx, gy, cl.r * sc * 1.2, 0.22, c)
   }
 
-  // 터진 여운의 빛줄기와 섬광 고리
-  const rr = makeRandom(u.seed ^ 0x2f6e2b1)
-  c.strokeStyle = rgb(flashCol)
-  c.lineCap = 'round'
-  const rayCount = 14 + u.stage * 10
-  for (let i = 0; i < rayCount; i++) {
-    const a = rr() * TAU, len = 0.38 + rr() * 0.62, w = 0.8 + rr() * 1.6
-    const d0 = 90 + len * 210, d1 = 150 + len * 460
-    c.globalAlpha = 0.14
-    c.lineWidth = w
+  // 3. 사방으로 뻗는 넓은 빛줄기 다발
+  const beamCount = 12 + u.stage * 5
+  for (let i = 0; i < beamCount; i++) {
+    const a = (i / beamCount) * TAU + (rr() - 0.5) * (TAU / beamCount) * 0.8
+    const spreadA = 0.02 + rr() * 0.052
+    const len = (270 + rr() * 340) * stageK
+    const col = i % 3 === 0 ? p1 : i % 2 === 0 ? p0 : flashCol
+    const x1 = cx + Math.cos(a) * len, y1 = cy + Math.sin(a) * len
+    const g = c.createLinearGradient(cx, cy, x1, y1)
+    g.addColorStop(0, rgb(mix(col, [255, 255, 255], 0.45), 0.16))
+    g.addColorStop(0.3, rgb(col, 0.09))
+    g.addColorStop(1, rgb(col, 0))
+    c.globalAlpha = 1
+    c.fillStyle = g
     c.beginPath()
-    c.moveTo(cx + Math.cos(a) * d0, cy + Math.sin(a) * d0)
-    c.lineTo(cx + Math.cos(a) * d1, cy + Math.sin(a) * d1)
+    c.moveTo(cx, cy)
+    c.lineTo(cx + Math.cos(a - spreadA) * len, cy + Math.sin(a - spreadA) * len)
+    c.lineTo(cx + Math.cos(a + spreadA) * len, cy + Math.sin(a + spreadA) * len)
+    c.closePath()
+    c.fill()
+  }
+
+  // 4. 부드럽게 번지는 빛 파문 (곧은 선 대신 은은한 빛 고리와 흩어진 호)
+  const drawWave = (radius: number, band: number, alpha: number, col: RGB, arcs: number) => {
+    const inner = Math.max(0, radius - band)
+    const outer = radius + band * 0.6
+    const sg = c.createRadialGradient(cx, cy, inner, cx, cy, outer)
+    const peak = (radius - inner) / (outer - inner)
+    sg.addColorStop(0, rgb(col, 0))
+    sg.addColorStop(Math.max(0, peak - 0.3), rgb(col, alpha * 0.24))
+    sg.addColorStop(peak, rgb(mix(col, [255, 255, 255], 0.42), alpha))
+    sg.addColorStop(Math.min(1, peak + 0.2), rgb(col, alpha * 0.28))
+    sg.addColorStop(1, rgb(col, 0))
+    c.globalAlpha = 1
+    c.fillStyle = sg
+    c.beginPath()
+    c.arc(cx, cy, outer, 0, TAU)
+    c.fill()
+    // 파문 가장자리에 제각각 빛나는 호 조각
+    c.lineCap = 'round'
+    for (let i = 0; i < arcs; i++) {
+      const a0 = rr() * TAU
+      const span = 0.25 + rr() * 0.75
+      const rj = radius + (rr() - 0.5) * 6
+      c.globalAlpha = alpha * (0.28 + rr() * 0.35)
+      c.strokeStyle = rgb(mix(col, [255, 255, 255], 0.55))
+      c.lineWidth = 0.9 + rr() * 1.2
+      c.beginPath()
+      c.arc(cx, cy, rj, a0, a0 + span)
+      c.stroke()
+    }
+  }
+  const mainWaveR = 275 + u.stage * 34
+  drawWave(mainWaveR, 64, 0.13 + u.stage * 0.035, mix(p0, heatCol, 0.42), 7 + u.stage * 2)
+  if (u.stage === 3) {
+    drawWave(mainWaveR * 1.19, 52, 0.11, mix(p2, p1, 0.5), 6)
+  }
+
+  // 5. 날카로운 방사 빛줄기 (바깥으로 갈수록 가늘고 옅어짐)
+  c.lineCap = 'round'
+  const rayCount = 40 + u.stage * 18
+  for (let i = 0; i < rayCount; i++) {
+    const a = rr() * TAU
+    const len = 0.28 + rr() ** 0.75 * 0.72
+    const d0 = 36 + rr() * 78
+    const d1 = d0 + (140 + len * 390) * stageK
+    const x0 = cx + Math.cos(a) * d0, y0 = cy + Math.sin(a) * d0
+    const x1 = cx + Math.cos(a) * d1, y1 = cy + Math.sin(a) * d1
+    const col = i % 4 === 0 ? [255, 255, 255] as RGB : mix(flashCol, pal[i % pal.length], 0.52)
+    const rg = c.createLinearGradient(x0, y0, x1, y1)
+    rg.addColorStop(0, rgb([255, 255, 255], 0.46 * (0.5 + len * 0.5)))
+    rg.addColorStop(0.28, rgb(col, 0.28 * (0.5 + len * 0.5)))
+    rg.addColorStop(1, rgb(col, 0))
+    c.globalAlpha = 1
+    c.strokeStyle = rg
+    c.lineWidth = 0.6 + rr() ** 2.2 * 2.1
+    c.beginPath()
+    c.moveTo(x0, y0)
+    c.lineTo(x1, y1)
     c.stroke()
   }
-  if (u.stage === 3) {
-    c.globalAlpha = 0.14
-    c.strokeStyle = '#fff'
-    c.lineWidth = 2.4
-    c.beginPath(); c.arc(cx, cy, 465, 0, TAU); c.stroke()
-  }
-  c.globalCompositeOperation = 'source-over'
 
-  // 뜨거운 배경 먼지 (흰 빛과 이 우주의 빛깔)
+  // 6. 터져 나가는 먼지와 가는 빛 자취
   const n = sim.dustCount
   const dc = tempRGB(1)
   for (let k = 0; k < 3; k++) {
-    c.fillStyle = css3(mix(dc, pal[k % pal.length], 0.22))
-    c.globalAlpha = 0.82
+    const pCol = pal[k % pal.length]
+    const dustHot = mix(dc, pCol, 0.26)
+    const dustCool = mix(dc, pCol, 0.76)
     for (let i = k; i < n; i += 3) {
       const l = sim.dlife[i]
       if (l < 0) continue
       const x = cx + (sim.dx[i] * rc - sim.dy[i] * rs) * dsc
       const y = cy + (sim.dx[i] * rs + sim.dy[i] * rc) * dsc
-      if (x < -4 || x > S + 4 || y < -4 || y > S + 4) continue
-      const r = sim.dsz[i] * 1.4
-      if (l < 1) c.globalAlpha = 0.82 * l
-      if (sim.dsz[i] > 1.55) {
+      if (x < -12 || x > S + 12 || y < -12 || y > S + 12) continue
+      const dx = x - cx, dy = y - cy
+      const dist = Math.hypot(dx, dy)
+      const distN = clamp(dist / (440 * stageK))
+      const aBase = (0.78 - distN * 0.24) * (l < 1 ? l : 1)
+      const r = sim.dsz[i] * (1.15 + (1 - distN) * 0.35)
+      const col = mix(dustHot, dustCool, distN)
+      if (sim.dsz[i] > 1.38 && dist > 54) {
+        const ux = dx / dist, uy = dy / dist
+        const tail = Math.min(dist * 0.35, (10 + distN * 26) * sim.dsz[i] * 0.5)
+        c.globalAlpha = aBase * 0.34
+        c.strokeStyle = css3(col)
+        c.lineWidth = Math.max(0.6, r * 0.32)
+        c.beginPath()
+        c.moveTo(x, y)
+        c.lineTo(x - ux * tail, y - uy * tail)
+        c.stroke()
+      }
+      c.globalAlpha = aBase
+      c.fillStyle = css3(col)
+      if (sim.dsz[i] > 1.62) {
         c.fillRect(x - r * 1.8, y - 0.5, r * 3.6, 1)
         c.fillRect(x - 0.5, y - r * 1.8, 1, r * 3.6)
       } else c.fillRect(x - r / 2, y - r / 2, r, r)
-      if (l < 1) c.globalAlpha = 0.82
     }
   }
 
-  // 뜨겁게 빛나는 덩어리 (한 점 단계 색감과 발광)
+  // 씨앗에 따라 사방으로 튀는 가는 불꽃 줄기
+  const sparkCount = 52 + u.stage * 22
+  for (let i = 0; i < sparkCount; i++) {
+    const a = rr() * TAU
+    const dist = (78 + rr() ** 0.72 * 450) * stageK
+    const tail = (24 + rr() * 72) * (0.45 + (dist / (500 * stageK)) * 0.8)
+    const x1 = cx + Math.cos(a) * dist, y1 = cy + Math.sin(a) * dist
+    const x0 = cx + Math.cos(a) * Math.max(30, dist - tail), y0 = cy + Math.sin(a) * Math.max(30, dist - tail)
+    const col = mix(heatCol, pal[i % pal.length], 0.32 + (dist / (520 * stageK)) * 0.58)
+    const sg = c.createLinearGradient(x0, y0, x1, y1)
+    sg.addColorStop(0, rgb(col, 0))
+    sg.addColorStop(0.72, rgb(col, 0.52))
+    sg.addColorStop(1, 'rgba(255,255,255,0.92)')
+    c.globalAlpha = 1
+    c.strokeStyle = sg
+    c.lineWidth = 0.75 + rr() * 1.35
+    c.beginPath()
+    c.moveTo(x0, y0)
+    c.lineTo(x1, y1)
+    c.stroke()
+    glow(palGlow[i % palGlow.length], x1, y1, 7 + rr() * 11, 0.34, c)
+  }
+
+  // 7. 뜨겁게 튀어나가는 덩어리 (끝이 뾰족한 유성 자취 + 거리별 빛깔)
   const stars = sim.stars
   for (const b of sim.blobs) {
     if (b.merging) continue
     const wx = b.body.position.x, wy = b.body.position.y
     const x = cx + (wx * rc - wy * rs) * sc, y = cy + (wx * rs + wy * rc) * sc
-    const r = Math.max(1.4, b.r * sc)
-    if (x < -r * 5 || x > S + r * 5 || y < -r * 5 || y > S + r * 5) continue
+    const r = Math.max(1.5, b.r * sc)
+    if (x < -r * 6 || x > S + r * 6 || y < -r * 6 || y > S + r * 6) continue
     const alpha = b.leaving ? clamp(b.leaving / 2.5) : 1
-    const bt = clamp(TH - Math.abs(b.tint) * 0.12)
+    const dx = x - cx, dy = y - cy
+    const dist = Math.hypot(dx, dy)
+    const distN = clamp(dist / (440 * stageK))
     const pc = pal[b.hue % pal.length]
-    const col = mix(tempRGB(bt), pc, 0.28)
+    const bt = clamp(TH * (1.06 - distN * 0.45) - Math.abs(b.tint) * 0.1)
+    const col = mix(tempRGB(bt), pc, 0.28 + distN * 0.58)
+
+    // 덩어리 뒤로 뾰족하게 가늘어지는 빛 자취
+    if (dist > 44) {
+      const ux = dx / dist, uy = dy / dist
+      const px = -uy, py = ux
+      const tailLen = Math.min(dist * 0.48, (18 + distN * 58) * (0.68 + Math.min(1.15, r * 0.1)))
+      const halfW = Math.min(r * 0.52, 4.4)
+      const tx = x - ux * tailLen, ty = y - uy * tailLen
+      const tg = c.createLinearGradient(tx, ty, x, y)
+      tg.addColorStop(0, rgb(pc, 0))
+      tg.addColorStop(0.55, rgb(col, alpha * 0.28))
+      tg.addColorStop(1, rgb(mix(col, [255, 255, 255], 0.42), alpha * 0.66))
+      c.globalCompositeOperation = 'lighter'
+      c.globalAlpha = 1
+      c.fillStyle = tg
+      c.beginPath()
+      c.moveTo(tx, ty)
+      c.lineTo(x + px * halfW, y + py * halfW)
+      c.lineTo(x - px * halfW, y - py * halfW)
+      c.closePath()
+      c.fill()
+    }
+
     c.globalCompositeOperation = 'lighter'
-    glow(b.tint > 0.15 ? palGlow[b.hue % palGlow.length] : glowImg, x, y, r * 4.4, alpha * 0.45, c)
+    glow(palGlow[b.hue % palGlow.length], x, y, r * 4.8, alpha * (0.34 + distN * 0.2), c)
+    glow(glowImg, x, y, r * 2.2, alpha * (0.45 - distN * 0.18), c)
     c.globalCompositeOperation = 'source-over'
     c.globalAlpha = alpha
-    drawShape(c, b.verts, x, y, r * 0.72, b.body.angle + b.spin * t + rot, rgb(col))
+    drawShape(c, b.verts, x, y, r * 0.72, b.body.angle + b.spin * t + rot, rgb(mix(col, [255, 255, 255], (1 - distN) * 0.35)))
   }
 
-  // 켠 별이 있으면 함께 밝힌다
+  // 8. 켠 별이 있으면 함께 밝힌다
   c.globalCompositeOperation = 'lighter'
   for (const st of stars) {
     const x = cx + (st.x * rc - st.y * rs) * sc, y = cy + (st.x * rs + st.y * rc) * sc
     const lv = starLevel(st)
     const r = Math.max(2, st.r * sc)
-    glow(palGlow[1 % palGlow.length], x, y, r * 15 + 36, 0.25 * lv, c)
-    glow(GLOW.star, x, y, r * 9 + 22, 0.8 * lv, c)
+    glow(palGlow[1 % palGlow.length], x, y, r * 15 + 36, 0.28 * lv, c)
+    glow(GLOW.star, x, y, r * 9 + 22, 0.85 * lv, c)
     glow(GLOW.white, x, y, r * 2.8, lv, c)
     const L = (r * 11 + 36) * lv
-    c.globalAlpha = 0.35 * lv
+    c.globalAlpha = 0.4 * lv
     c.fillStyle = 'rgb(255,240,214)'
     c.fillRect(x - L, y - 0.8, L * 2, 1.6)
     c.fillRect(x - 0.8, y - L, 1.6, L * 2)
   }
+
+  // 9. 눈부신 가운데 불씨와 십자 섬광
+  glow(palGlow[0], cx, cy, 250 * stageK, 0.44, c)
+  glow(glowImg, cx, cy, 165 * stageK, 0.56, c)
+  glow(GLOW.warm, cx, cy, 96 * stageK, 0.68, c)
+  glow(GLOW.white, cx, cy, 56 * stageK, 0.92, c)
+  glow(GLOW.white, cx, cy, 24 * stageK, 1, c)
+
+  // 가로로 길게 뻗는 섬광과 세로 빛줄기
+  const flareW = 470 * stageK
+  const flareH = 210 * stageK
+  const drawFlareBar = (dx: number, dy: number, thickness: number, col: RGB, alpha: number) => {
+    const fg = c.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy)
+    fg.addColorStop(0, rgb(col, 0))
+    fg.addColorStop(0.26, rgb(col, alpha * 0.24))
+    fg.addColorStop(0.5, rgb([255, 255, 255], alpha))
+    fg.addColorStop(0.74, rgb(col, alpha * 0.24))
+    fg.addColorStop(1, rgb(col, 0))
+    c.globalAlpha = 1
+    c.strokeStyle = fg
+    c.lineWidth = thickness
+    c.beginPath()
+    c.moveTo(cx - dx, cy - dy)
+    c.lineTo(cx + dx, cy + dy)
+    c.stroke()
+  }
+  drawFlareBar(flareW, 0, 14 * stageK, p0, 0.36)
+  drawFlareBar(flareW * 0.92, 0, 2.8, flashCol, 0.92)
+  drawFlareBar(0, flareH, 8 * stageK, p1, 0.24)
+  drawFlareBar(0, flareH * 0.86, 2.1, flashCol, 0.72)
+  if (u.stage >= 2) {
+    const diag = 148 * stageK
+    drawFlareBar(diag, diag, 1.8, p0, 0.34)
+    drawFlareBar(diag, -diag, 1.8, p1, 0.34)
+  }
+
   c.globalCompositeOperation = 'source-over'
   c.globalAlpha = 1
+
+  // 위쪽 표지 바탕 그늘 (폭발 빛 위로도 또렷하게 읽히도록)
+  const topFade = c.createLinearGradient(0, 0, 0, 130)
+  topFade.addColorStop(0, 'rgba(0,0,0,0.62)')
+  topFade.addColorStop(1, 'rgba(0,0,0,0)')
+  c.fillStyle = topFade
+  c.fillRect(0, 0, S, 130)
 
   // 아래쪽 글자 바탕 그늘
   const fade = c.createLinearGradient(0, 770, 0, S)
   fade.addColorStop(0, 'rgba(0,0,0,0)')
-  fade.addColorStop(0.55, 'rgba(0,0,0,0.68)')
-  fade.addColorStop(1, 'rgba(0,0,0,0.92)')
+  fade.addColorStop(0.52, 'rgba(0,0,0,0.72)')
+  fade.addColorStop(1, 'rgba(0,0,0,0.94)')
   c.fillStyle = fade
   c.fillRect(0, 770, S, S - 770)
 
@@ -1247,9 +1446,12 @@ function renderCard(u: Universe): HTMLCanvasElement {
   c.textBaseline = 'middle'
 
   // 위쪽 표지
+  c.shadowColor = 'rgba(0,0,0,0.75)'
+  c.shadowBlur = 10
   c.font = `500 18px ${font}`
-  c.fillStyle = 'rgba(244,241,234,0.6)'
-  c.fillText('Y O U   A R E   H E R E', cx, 78)
+  c.fillStyle = 'rgba(244,241,234,0.78)'
+  c.fillText('Y O U   A R E   H E R E', cx, 66)
+  c.shadowBlur = 0
 
   // 우주 이름 ("우주"는 본 이름보다 작게 붙인다)
   const baseName = u.name.replace(/ 우주$/, '')
@@ -1275,7 +1477,7 @@ function renderCard(u: Universe): HTMLCanvasElement {
   grad.addColorStop(1, css(pal[1 % pal.length]))
   c.textAlign = 'left'
   c.textBaseline = 'alphabetic'
-  c.shadowColor = 'rgba(0,0,0,0.55)'
+  c.shadowColor = 'rgba(0,0,0,0.6)'
   c.shadowBlur = 18
   c.font = `600 ${titleSize}px ${font}`
   c.fillStyle = grad
