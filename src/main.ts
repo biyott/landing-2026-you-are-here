@@ -5,6 +5,7 @@ import { pickNickname, makeRandom } from './nickname.ts'
 import { PALETTES, SHAPES, CLUMPS, GRAVITIES, GRAVITY_SCALE, randomOptions, makeLayout, placeIn, makeVerts, type Options } from './options.ts'
 import * as Col from './collection.ts'
 import { SpaceSound } from './sound.ts'
+import { SHARE_PARAM, decodeUniverse, shareUrl } from './share.ts'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const canvas = $<HTMLCanvasElement>('sky')
@@ -24,7 +25,7 @@ const ui = {
   drawerList: $('drawer-list'), drawerClear: $('drawer-clear'), lab: $<HTMLDialogElement>('lab'), labForm: $<HTMLFormElement>('lab-form'),
   labGroups: $('lab-groups'), labRecipe: $('lab-recipe'), newOpen: $('new-open'), meta: $('meta'), visit: $('visit'), labWeight: $<HTMLInputElement>('lab-weight'), labWeightName: $('lab-weight-name'), 
   caption: $('caption'), count: $('count'), ringLabel: $('ring-label'), toast: $('toast'),
-  cue: $('cue'), track: $('track'), mark: $('mark'), share: $('share'), shareMsg: $('share-msg'),
+  cue: $('cue'), track: $('track'), mark: $('mark'), share: $('share'), saveImg: $('save-img'), shareMsg: $('share-msg'),
   releaseHint: $('release-hint'), releaseText: $('release-text'),
   nav: $('nav'), hero: $('hero'), cta: $('cta'), birth: $('birth'), chapter: $('chapter'), ending: $('ending'),
   sound: $('sound'),
@@ -73,10 +74,10 @@ const GLOW = {
   star: makeGlow(255, 236, 200),
   blue: makeGlow(190, 210, 255),
 }
-function glow(img: HTMLCanvasElement, x: number, y: number, r: number, a: number) {
+function glow(img: HTMLCanvasElement, x: number, y: number, r: number, a: number, target = ctx) {
   if (a <= 0.003 || r < 0.5) return
-  ctx.globalAlpha = Math.min(1, a)
-  ctx.drawImage(img, x - r, y - r, r * 2, r * 2)
+  target.globalAlpha = Math.min(1, a)
+  target.drawImage(img, x - r, y - r, r * 2, r * 2)
 }
 
 // 온도 한 축: 어둠 → 깊은 불씨 → 주황 → 따뜻한 흰빛 → 흰빛
@@ -180,7 +181,7 @@ function watchFrames(dt: number) {
   perf.frames = 0; perf.time = 0
   if (!perf.measured && now - universe.bornAt > 2) {
     perf.measured = true
-    if (!coarse && !weightTouched && cores >= 8 && fps >= 55 && weight === 1) { setWeight(2); return } // 처음 고르기는 조용히
+    if (!coarse && !weightTouched && !universe.shared && cores >= 8 && fps >= 55 && weight === 1) { setWeight(2); return } // 처음 고르기는 조용히
   }
   if (perf.cooldown > 0) { perf.slow = 0; return }
   perf.slow = fps < 40 ? perf.slow + 0.5 : 0
@@ -199,11 +200,14 @@ ui.weightRange.addEventListener('input', onWeightInput)
 ui.labWeight.addEventListener('input', onWeightInput)
 
 interface Universe {
+  seed: number
   rand: () => number
   name: string
   startedAt: Date
   stage: Stage
   auto: boolean
+  custom: boolean
+  shared: boolean
   ox: number // 터진 화면 위치
   oy: number
   bornAt: number // performance 기준 초
@@ -618,11 +622,20 @@ function startBurst(stage: Stage) {
 }
 
 // 수집함의 우주를 다시 틀거나 실험실에서 고른 대로 터뜨릴 때 쓰는 값
-interface Preset { seed: number; opts: Options; entry?: Col.Entry; custom?: boolean }
+interface Preset { seed: number; opts: Options; entry?: Col.Entry; custom?: boolean; shared?: boolean }
 let pendingPreset: Preset | null = null
 let scrollCharging = false // 스크롤로 나선을 채우는 중
 let pendingAuto = false // 스크롤로 터뜨렸다 (직접 누르지 않았다)
 let autoCharge: Stage | 0 = 0 // 0이 아니면 고리가 저절로 차오르는 중 (다시 보기, 실험실)
+
+function clearShareParam() {
+  try {
+    const url = new URL(location.href)
+    if (!url.searchParams.has(SHARE_PARAM)) return
+    url.searchParams.delete(SHARE_PARAM)
+    history.replaceState(null, '', url.pathname + url.search + url.hash)
+  } catch { /* 막힌 주소 */ }
+}
 
 function bang(stage: Stage, x: number, y: number, auto: boolean, preset: Preset | null = null) {
   const seed = preset?.seed ?? ((Math.random() * 2 ** 32) >>> 0)
@@ -634,12 +647,17 @@ function bang(stage: Stage, x: number, y: number, auto: boolean, preset: Preset 
   const opts: Options = { ...randomOptions(rand, stage, w), ...preset?.opts }
   stage = opts.stage
   if (opts.weight !== weight) { weight = opts.weight; showWeight() }
+  const startedAt = preset?.entry ? preset.entry.at : Date.now()
+  const custom = !!(preset?.entry ? preset.entry.custom : preset?.custom)
+  const shared = !!preset?.shared
   if (preset?.entry) current = preset.entry
+  else if (shared) current = null
   else {
-    current = { ...opts, seed, name, at: Date.now(), stars: 0, custom: !!preset?.custom }
+    current = { ...opts, seed, name, at: startedAt, stars: 0, custom }
     collection = Col.add(collection, current)
     Col.save(store, collection)
   }
+  if (!shared) clearShareParam()
   scale = Col.scaleFor(collection.length)
   // 새 우주가 시작되면 마지막 화면에서 끊어 두던 자리도 새로 잠긴다
   stopArmed = false; stopReleased = false; stopFlash = false
@@ -653,7 +671,7 @@ function bang(stage: Stage, x: number, y: number, auto: boolean, preset: Preset 
     const pl = placeIn(cl, cr, i * 3 + 1)
     return { x: Math.cos(pl.a) * pl.d * spread * 0.85, y: Math.sin(pl.a) * pl.d * spread * 0.85, r: spread * (0.3 + cr() * 0.3), hue: i }
   })
-  universe = { rand, name, startedAt: new Date(current.at), stage, auto, ox: x, oy: y, bornAt: now, opts, clouds, field: makeField(rand, spread, c.dust), mark: -1 }
+  universe = { seed, rand, name, startedAt: new Date(startedAt), stage, auto, custom, shared, ox: x, oy: y, bornAt: now, opts, clouds, field: makeField(rand, spread, c.dust), mark: -1 }
   applyPalette()
   const slow = reduceMotion.matches ? 1.8 : 1
   sim.bang({
@@ -673,7 +691,7 @@ function bang(stage: Stage, x: number, y: number, auto: boolean, preset: Preset 
   showStamp(stage)
   showBirth(universe, !!preset?.entry)
   blowHero(x, y)
-  renderShelf(!preset?.entry)
+  renderShelf(!preset?.entry && !shared)
   gather = null
   charge.drain = 0; charge.hold = 0; charge.stage = 0
   setHint(0, false) // 저절로 터질 때는 안내가 남지 않게
@@ -786,7 +804,7 @@ function placeRingLabel(x: number, y: number) {
 function startRewind() {
   if (!universe || rewind) return
   endPress(true)
-  if (reduceMotion.matches) { resetUniverse(); return }
+  if (reduceMotion.matches) { clearShareParam(); resetUniverse(); return }
   rewind = { t: 0, start: window.scrollY }
 }
 function resetUniverse() {
@@ -797,6 +815,7 @@ function resetUniverse() {
   ui.stamp.hidden = true
   ui.hero.classList.remove('blown')
   ui.birth.hidden = true
+  ui.shareMsg.textContent = ''
   endingAt = 0
   current = null
   stopArmed = false; stopReleased = false; stopFlash = false
@@ -998,7 +1017,7 @@ function updateRewind(dt: number) {
   const k = r.t < 0.5 ? 2 * r.t * r.t : 1 - (-2 * r.t + 2) ** 2 / 2
   window.scrollTo({ top: r.start * (1 - k), behavior: 'instant' })
   // 항상 새 우주다. 같은 우주를 다시 틀어 주지 않는다 (다시 보려면 수집함에서).
-  if (r.t >= 1) { rewind = null; resetUniverse() }
+  if (r.t >= 1) { rewind = null; clearShareParam(); resetUniverse() }
 }
 
 // ── 글자 ──────────────────────────────────────────────────
@@ -1091,7 +1110,7 @@ function updateMine() {
 ui.share.addEventListener('click', async () => {
   const u = universe
   if (!u) return
-  const url = location.href.split('#')[0]
+  const url = shareUrl(location.href, u.seed, u.opts, u.custom)
   const text = `나는 ${when(u.startedAt, false)}에 '${u.name}'를 시작했다. ${STAGE_NAMES[u.stage]}, 별 ${sim.stars.length}개. 당신의 우주는?`
   try {
     if (navigator.share) { await navigator.share({ title: 'YOU ARE HERE', text, url }); return }
@@ -1102,6 +1121,177 @@ ui.share.addEventListener('click', async () => {
     if ((e as Error).name === 'AbortError') return
     ui.shareMsg.textContent = `${text} ${url}`
     ui.shareMsg.style.userSelect = 'text'
+  }
+})
+
+// 이미지 저장: 지금 우주를 1200x1200 카드에 한 장으로 그려 PNG로 내려받는다.
+function renderCard(u: Universe): HTMLCanvasElement {
+  const S = 1200
+  const out = document.createElement('canvas')
+  out.width = S; out.height = S
+  const c = out.getContext('2d')!
+  const cx = S / 2, cy = 500
+  const sc = 430 / Math.max(sim.spread, 1)
+  const dsc = sc * 0.52
+  const rot = view.rot + orbit.yaw
+  const rc = Math.cos(rot), rs = Math.sin(rot)
+  const t = sim.time
+
+  c.fillStyle = '#000'
+  c.fillRect(0, 0, S, S)
+
+  // 색 구름
+  c.globalCompositeOperation = 'lighter'
+  const ca = t * 0.079 * sim.swirl + rot, cc = Math.cos(ca), cs2 = Math.sin(ca)
+  for (const cl of u.clouds) {
+    glow(palGlow[cl.hue % palGlow.length], cx + (cl.x * cc - cl.y * cs2) * sc, cy + (cl.x * cs2 + cl.y * cc) * sc, cl.r * sc, 0.22, c)
+  }
+  c.globalCompositeOperation = 'source-over'
+
+  // 바깥 별 바탕
+  const { x: fx, y: fy, b: fb } = u.field
+  const fK = pal.length + 3
+  for (let k = 0; k < fK; k++) {
+    c.fillStyle = k < pal.length ? css3(mix(pal[k], [240, 236, 228], 0.35)) : 'rgb(240,236,228)'
+    for (let i = k; i < fx.length; i += fK) {
+      const sx = cx + (fx[i] * rc - fy[i] * rs) * sc * 0.38
+      const sy = cy + (fx[i] * rs + fy[i] * rc) * sc * 0.38
+      if (sx < -4 || sx > S + 4 || sy < -4 || sy > S + 4) continue
+      c.globalAlpha = Math.min(0.8, fb[i] * 0.9)
+      const r = 1 + fb[i] * 1.4
+      c.fillRect(sx - r / 2, sy - r / 2, r, r)
+    }
+  }
+
+  // 배경 먼지
+  const n = sim.dustCount
+  const base: RGB = [150, 160, 190]
+  for (let k = 0; k < 3; k++) {
+    c.fillStyle = css3(mix(base, pal[k % pal.length], 0.7))
+    c.globalAlpha = 0.55
+    for (let i = k; i < n; i += 3) {
+      const l = sim.dlife[i]
+      if (l < 0) continue
+      const x = cx + (sim.dx[i] * rc - sim.dy[i] * rs) * dsc
+      const y = cy + (sim.dx[i] * rs + sim.dy[i] * rc) * dsc
+      if (x < -4 || x > S + 4 || y < -4 || y > S + 4) continue
+      const r = sim.dsz[i] * 1.35
+      if (l < 1) c.globalAlpha = 0.55 * l
+      if (sim.dsz[i] > 1.55) {
+        c.fillRect(x - r * 1.7, y - 0.5, r * 3.4, 1)
+        c.fillRect(x - 0.5, y - r * 1.7, 1, r * 3.4)
+      } else c.fillRect(x - r / 2, y - r / 2, r, r)
+      if (l < 1) c.globalAlpha = 0.55
+    }
+  }
+
+  // 덩어리
+  const stars = sim.stars
+  for (const b of sim.blobs) {
+    if (b.merging) continue
+    const wx = b.body.position.x, wy = b.body.position.y
+    const x = cx + (wx * rc - wy * rs) * sc, y = cy + (wx * rs + wy * rc) * sc
+    const r = Math.max(1.2, b.r * sc)
+    if (x < -r * 4 || x > S + r * 4 || y < -r * 4 || y > S + r * 4) continue
+    const alpha = b.leaving ? clamp(b.leaving / 2.5) : 1
+    let lit = 0
+    for (const st of stars) {
+      const d2 = (st.x - wx) ** 2 + (st.y - wy) ** 2
+      lit += starLevel(st) * 4000 / (4000 + d2)
+    }
+    lit = clamp(lit)
+    const pc = pal[b.hue % pal.length]
+    const dim = 0.62 + 0.38 * lit
+    let col: RGB = [pc[0] * dim, pc[1] * dim, pc[2] * dim]
+    if (lit > 0.01) col = [lerp(col[0], 240, lit * 0.35), lerp(col[1], 214, lit * 0.35), lerp(col[2], 180, lit * 0.35)]
+    c.globalCompositeOperation = 'lighter'
+    glow(palGlow[b.hue % palGlow.length] ?? GLOW.blue, x, y, r * 3, alpha * 0.14, c)
+    c.globalCompositeOperation = 'source-over'
+    c.globalAlpha = alpha * (0.72 + 0.28 * lit)
+    drawShape(c, b.verts, x, y, r, b.body.angle + b.spin * t + rot, rgb(col as [number, number, number]))
+  }
+
+  // 별
+  c.globalCompositeOperation = 'lighter'
+  for (const st of stars) {
+    const x = cx + (st.x * rc - st.y * rs) * sc, y = cy + (st.x * rs + st.y * rc) * sc
+    const lv = starLevel(st)
+    const r = Math.max(2, st.r * sc)
+    glow(palGlow[1 % palGlow.length], x, y, r * 15 + 36, 0.25 * lv, c)
+    glow(GLOW.star, x, y, r * 9 + 22, 0.8 * lv, c)
+    glow(GLOW.white, x, y, r * 2.8, lv, c)
+    const L = (r * 11 + 36) * lv
+    c.globalAlpha = 0.35 * lv
+    c.fillStyle = 'rgb(255,240,214)'
+    c.fillRect(x - L, y - 0.8, L * 2, 1.6)
+    c.fillRect(x - 0.8, y - L, 1.6, L * 2)
+  }
+  c.globalCompositeOperation = 'source-over'
+  c.globalAlpha = 1
+
+  // 아래쪽 글자 바탕 그늘
+  const fade = c.createLinearGradient(0, 740, 0, S)
+  fade.addColorStop(0, 'rgba(0,0,0,0)')
+  fade.addColorStop(0.55, 'rgba(0,0,0,0.68)')
+  fade.addColorStop(1, 'rgba(0,0,0,0.92)')
+  c.fillStyle = fade
+  c.fillRect(0, 740, S, S - 740)
+
+  const font = "'Noto Serif KR', 'Apple SD Gothic Neo', 'Malgun Gothic', serif"
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+
+  // 위쪽 표지
+  c.font = `500 18px ${font}`
+  c.fillStyle = 'rgba(244,241,234,0.52)'
+  c.fillText('Y O U   A R E   H E R E', cx, 78)
+
+  // 우주 이름
+  let titleSize = 76
+  c.font = `600 ${titleSize}px ${font}`
+  const tw = c.measureText(u.name).width
+  if (tw > S - 140) {
+    titleSize = Math.floor(titleSize * ((S - 140) / tw))
+    c.font = `600 ${titleSize}px ${font}`
+  }
+  const grad = c.createLinearGradient(cx - 260, 0, cx + 260, 0)
+  grad.addColorStop(0, css(pal[0]))
+  grad.addColorStop(1, css(pal[1 % pal.length]))
+  c.fillStyle = grad
+  c.fillText(u.name, cx, 1004)
+
+  // 우주 설명과 주소
+  c.font = `400 24px ${font}`
+  c.fillStyle = 'rgba(244,241,234,0.74)'
+  c.fillText(`${PALETTES[u.opts.palette].name} 빛 · ${CLUMPS[u.opts.clump]} 꼴 · ${STAGE_NAMES[u.stage]} · 별 ${stars.length}개`, cx, 1076)
+  if (location.host) {
+    c.font = `400 18px ${font}`
+    c.fillStyle = 'rgba(244,241,234,0.38)'
+    c.fillText(location.host, cx, 1134)
+  }
+  return out
+}
+
+ui.saveImg.addEventListener('click', async () => {
+  const u = universe
+  if (!u) return
+  try {
+    if (document.fonts?.ready) await document.fonts.ready
+    const card = renderCard(u)
+    const blob = await new Promise<Blob | null>((resolve) => card.toBlob(resolve, 'image/png'))
+    if (!blob) throw new Error('blob')
+    const blobUrl = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = blobUrl
+    a.download = `${u.name.replace(/\s+/g, '-')}.png`
+    document.body.append(a)
+    a.click()
+    a.remove()
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+    ui.shareMsg.textContent = '이미지를 저장했습니다'
+    ui.saveImg.classList.remove('done'); void ui.saveImg.offsetWidth; ui.saveImg.classList.add('done')
+  } catch {
+    ui.shareMsg.textContent = '저장에 실패했습니다'
   }
 })
 
@@ -1215,10 +1405,10 @@ window.addEventListener('resize', () => { fitNick(ui.nick); fitNick(ui.birth.que
 function showBirth(u: Universe, replay: boolean) {
   const q = (c: string) => ui.birth.querySelector<HTMLElement>(c)!
   setNick(q('.birth-name'), u.name)
-  q('.birth-no').textContent = replay ? '다시 보는 우주' : `${collection.length}번째 우주`
+  q('.birth-no').textContent = u.shared ? '공유받은 우주' : replay ? '다시 보는 우주' : `${collection.length}번째 우주`
   q('.birth-sub').textContent = `${PALETTES[u.opts.palette].name} 빛 · ${CLUMPS[u.opts.clump]} 꼴 · ${STAGE_NAMES[u.stage]}${josa(u.stage)} 시작`
   // 다음에는 더 오래 눌러 보게 이끈다
-  q('.birth-hint').textContent = replay ? '' : current?.custom ? '실험실에서 만든 우주입니다' : u.auto ? '직접 누르면 더 크게 터뜨릴 수 있습니다'
+  q('.birth-hint').textContent = u.shared ? (u.custom ? '실험실에서 만든 우주입니다' : '') : replay ? '' : current?.custom ? '실험실에서 만든 우주입니다' : u.auto ? '직접 누르면 더 크게 터뜨릴 수 있습니다'
     : u.stage < 3 ? `더 오래 누르면 ${STAGE_NAMES[u.stage + 1]}까지 커집니다` : '가장 큰 폭발입니다'
   ui.birth.classList.add('out')
   ui.birth.hidden = false
@@ -1435,6 +1625,7 @@ function applyLive(key: string) {
   if (key === 'shape') { u.opts.shape = o.shape; sim.reshape(o.shape) }
   if (key === 'palette') { u.opts.palette = o.palette; applyPalette() }
   if (key === 'gravity') { u.opts.gravity = o.gravity; if (sim.shape) sim.shape.gravity = GRAVITY_SCALE[o.gravity] }
+  u.custom = true
   if (current) current.custom = true
   saveCurrent()
   renderShelf()
@@ -1619,7 +1810,7 @@ function drawOrb() {
   octx.strokeStyle = 'rgba(255,255,255,0.28)'; octx.lineWidth = 0.8
   octx.beginPath(); octx.arc(c, c, r, 0, TAU); octx.stroke()
 }
-const objEls = [...document.querySelectorAll<HTMLElement>('#share, #lab-end')]
+const objEls = [...document.querySelectorAll<HTMLElement>('#share, #save-img, #lab-end')]
 const objState = new WeakMap<HTMLElement, { tx: number; ty: number; lit: number }>()
 const OBJ_R = 175, OBJ_TILT = 9
 function updateObjects(dt: number) {
@@ -2199,6 +2390,10 @@ window.addEventListener('keydown', wakeSound)
 // 페이지를 여는 순간부터 곧바로 흐르게 해 본다: 허락하는 브라우저(전에 이곳에서 소리를 들은 경우)에서는 처음부터 울린다.
 space.tryStart()
 syncSound()
+
+// 주소에 공유된 우주가 있으면 첫 화면에서 곧바로 그 우주를 터뜨린다
+const shared = decodeUniverse(new URLSearchParams(location.search).get(SHARE_PARAM))
+if (shared) launch({ ...shared, shared: true })
 
 // 확인용: 자동 검사에서 상태를 읽는다
 ;(window as unknown as { __yah: unknown }).__yah = { sim, get universe() { return universe }, get p() { return p }, WEIGHTS, get weight() { return weight }, get collection() { return collection }, get scale() { return scale }, get dot() { return dot }, get pops() { return pops }, get soundOn() { return space.enabled }, get orbit() { return orbit }, soundInfo: () => space.info(), launch, cam, view }
