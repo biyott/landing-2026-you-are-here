@@ -42,8 +42,9 @@ const vibrate = (ms: number) => { try { navigator.vibrate?.(ms) } catch { /* 지
 // ── 화면 크기 ──────────────────────────────────────────────
 let W = 0, H = 0, dpr = 1
 function resize() {
-  dpr = Math.min(2, window.devicePixelRatio || 1)
-  W = canvas.clientWidth; H = canvas.clientHeight
+  const d = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight
+  if (d === dpr && w === W && h === H) return // 크기가 그대로면 캔버스를 새로 만들지 않는다 (새로 만들면 그림이 지워진다)
+  dpr = d; W = w; H = h
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr)
   sizeOrb()
 }
@@ -249,8 +250,15 @@ let beyond = 0 // 출처를 펼쳐 트랙 끝보다 더 내려간 거리
 let now = 0
 let endingAt = 0 // 마지막 화면 글이 뜨기 시작한 시각 (0이면 아직)
 
+// 트랙 끝은 주소창이 보일 때의 화면(100svh)으로 계산한다. innerHeight는 모바일 주소창이 숨고 나올 때마다 바뀌어,
+// 끝에서 멈추는 자리가 움직이고 화면이 위아래로 튕긴다.
+const svhProbe = document.createElement('div')
+svhProbe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:100vh;height:100svh;visibility:hidden;pointer-events:none'
+document.body.append(svhProbe)
+const trackMax = () => ui.track.offsetHeight - svhProbe.offsetHeight
+
 function readScroll() {
-  const max = ui.track.offsetHeight - window.innerHeight
+  const max = trackMax()
   pRaw = max > 0 ? clamp(window.scrollY / max) : 0
   beyond = Math.max(0, window.scrollY - max)
 }
@@ -270,9 +278,9 @@ document.addEventListener('touchstart', bumpGest, { passive: true })
 window.addEventListener('keydown', (e) => { if (e.code === 'ArrowDown' || e.code === 'PageDown' || e.code === 'End') bumpGest() })
 function updateStop() {
   if (!universe || rewind) return
-  const max = ui.track.offsetHeight - window.innerHeight
+  const max = trackMax()
   if (max <= 0) return
-  if (window.scrollY < max - 2) { // 위로 올라가면 다시 잠긴다
+  if (window.scrollY < max - 80) { // 분명히 위로 올라가야 다시 잠긴다 (조금 움직인 것에는 그대로)
     if (stopArmed) { stopArmed = false; stopReleased = false; stopFlash = false }
     return
   }
@@ -1469,7 +1477,7 @@ const navChars = navItems.map((b, i) => {
 navItems.forEach((b, i) => {
   b.addEventListener('click', () => {
     if (rewind) return
-    const max = ui.track.offsetHeight - window.innerHeight
+    const max = trackMax()
     window.scrollTo({ top: NAV_AT[i] * max, behavior: reduceMotion.matches ? 'auto' : 'smooth' })
   })
   b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') scramble(navChars[i]) })
@@ -1482,7 +1490,7 @@ let navEx = -1
 const navVisit = document.querySelector<HTMLButtonElement>('.nav-visit')!
 navVisit.addEventListener('click', () => {
   if (rewind) return
-  const max = ui.track.offsetHeight - window.innerHeight
+  const max = trackMax()
   stopReleased = true // 한 번 끊은 자리를 풀고 안내 구역으로 간다
   window.scrollTo({ top: max + window.innerHeight * 0.8, behavior: reduceMotion.matches ? 'auto' : 'smooth' })
 })
