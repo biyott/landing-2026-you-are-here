@@ -1,0 +1,10 @@
+// Cloudflare 배포 설정: 빌드 결과(dist)를 정적 파일로 올린다.
+// 대시보드의 Deploy command(npx wrangler deploy)는 이 파일을 읽어 동작한다.
+{
+  "name": "landing-2026-you-are-here",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
