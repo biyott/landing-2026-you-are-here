@@ -1124,94 +1124,99 @@ ui.share.addEventListener('click', async () => {
   }
 })
 
-// 이미지 저장: 지금 우주를 1200x1200 카드에 한 장으로 그려 PNG로 내려받는다.
+// 이미지 저장: 한 점 단계에서 막 터진 우주를 1200x1200 카드에 그려 PNG로 내려받는다.
 function renderCard(u: Universe): HTMLCanvasElement {
   const S = 1200
   const out = document.createElement('canvas')
   out.width = S; out.height = S
   const c = out.getContext('2d')!
-  const cx = S / 2, cy = 500
-  const sc = 430 / Math.max(sim.spread, 1)
-  const dsc = sc * 0.52
+  const cx = S / 2, cy = 530
+  const sc = 440 / Math.max(sim.spread, 1)
+  const dsc = sc * 0.48
   const rot = view.rot + orbit.yaw
   const rc = Math.cos(rot), rs = Math.sin(rot)
   const t = sim.time
+  const TH = STAGE_HEAT[u.stage]
+  const glowImg = TH > 0.75 ? GLOW.white : TH > 0.5 ? GLOW.warm : GLOW.orange
+  const flashCol = mix(u.stage === 1 ? [255, 176, 96] : u.stage === 2 ? [255, 228, 186] : [255, 255, 255], pal[0], 0.32)
 
   c.fillStyle = '#000'
   c.fillRect(0, 0, S, S)
 
-  // 색 구름
+  // 한 점 폭발 직후의 뜨거운 바탕 빛과 이 우주의 빛깔
   c.globalCompositeOperation = 'lighter'
+  glow(glowImg, cx, cy, S * 0.74, 0.44, c)
+  glow(palGlow[0], cx, cy, S * 0.62, 0.26, c)
   const ca = t * 0.079 * sim.swirl + rot, cc = Math.cos(ca), cs2 = Math.sin(ca)
   for (const cl of u.clouds) {
-    glow(palGlow[cl.hue % palGlow.length], cx + (cl.x * cc - cl.y * cs2) * sc, cy + (cl.x * cs2 + cl.y * cc) * sc, cl.r * sc, 0.22, c)
+    glow(palGlow[cl.hue % palGlow.length], cx + (cl.x * cc - cl.y * cs2) * sc, cy + (cl.x * cs2 + cl.y * cc) * sc, cl.r * sc, 0.09, c)
+  }
+
+  // 터진 여운의 빛줄기와 섬광 고리
+  const rr = makeRandom(u.seed ^ 0x2f6e2b1)
+  c.strokeStyle = rgb(flashCol)
+  c.lineCap = 'round'
+  const rayCount = 14 + u.stage * 10
+  for (let i = 0; i < rayCount; i++) {
+    const a = rr() * TAU, len = 0.38 + rr() * 0.62, w = 0.8 + rr() * 1.6
+    const d0 = 90 + len * 210, d1 = 150 + len * 460
+    c.globalAlpha = 0.14
+    c.lineWidth = w
+    c.beginPath()
+    c.moveTo(cx + Math.cos(a) * d0, cy + Math.sin(a) * d0)
+    c.lineTo(cx + Math.cos(a) * d1, cy + Math.sin(a) * d1)
+    c.stroke()
+  }
+  if (u.stage === 3) {
+    c.globalAlpha = 0.14
+    c.strokeStyle = '#fff'
+    c.lineWidth = 2.4
+    c.beginPath(); c.arc(cx, cy, 465, 0, TAU); c.stroke()
   }
   c.globalCompositeOperation = 'source-over'
 
-  // 바깥 별 바탕
-  const { x: fx, y: fy, b: fb } = u.field
-  const fK = pal.length + 3
-  for (let k = 0; k < fK; k++) {
-    c.fillStyle = k < pal.length ? css3(mix(pal[k], [240, 236, 228], 0.35)) : 'rgb(240,236,228)'
-    for (let i = k; i < fx.length; i += fK) {
-      const sx = cx + (fx[i] * rc - fy[i] * rs) * sc * 0.38
-      const sy = cy + (fx[i] * rs + fy[i] * rc) * sc * 0.38
-      if (sx < -4 || sx > S + 4 || sy < -4 || sy > S + 4) continue
-      c.globalAlpha = Math.min(0.8, fb[i] * 0.9)
-      const r = 1 + fb[i] * 1.4
-      c.fillRect(sx - r / 2, sy - r / 2, r, r)
-    }
-  }
-
-  // 배경 먼지
+  // 뜨거운 배경 먼지 (흰 빛과 이 우주의 빛깔)
   const n = sim.dustCount
-  const base: RGB = [150, 160, 190]
+  const dc = tempRGB(1)
   for (let k = 0; k < 3; k++) {
-    c.fillStyle = css3(mix(base, pal[k % pal.length], 0.7))
-    c.globalAlpha = 0.55
+    c.fillStyle = css3(mix(dc, pal[k % pal.length], 0.22))
+    c.globalAlpha = 0.82
     for (let i = k; i < n; i += 3) {
       const l = sim.dlife[i]
       if (l < 0) continue
       const x = cx + (sim.dx[i] * rc - sim.dy[i] * rs) * dsc
       const y = cy + (sim.dx[i] * rs + sim.dy[i] * rc) * dsc
       if (x < -4 || x > S + 4 || y < -4 || y > S + 4) continue
-      const r = sim.dsz[i] * 1.35
-      if (l < 1) c.globalAlpha = 0.55 * l
+      const r = sim.dsz[i] * 1.4
+      if (l < 1) c.globalAlpha = 0.82 * l
       if (sim.dsz[i] > 1.55) {
-        c.fillRect(x - r * 1.7, y - 0.5, r * 3.4, 1)
-        c.fillRect(x - 0.5, y - r * 1.7, 1, r * 3.4)
+        c.fillRect(x - r * 1.8, y - 0.5, r * 3.6, 1)
+        c.fillRect(x - 0.5, y - r * 1.8, 1, r * 3.6)
       } else c.fillRect(x - r / 2, y - r / 2, r, r)
-      if (l < 1) c.globalAlpha = 0.55
+      if (l < 1) c.globalAlpha = 0.82
     }
   }
 
-  // 덩어리
+  // 뜨겁게 빛나는 덩어리 (한 점 단계 색감과 발광)
   const stars = sim.stars
   for (const b of sim.blobs) {
     if (b.merging) continue
     const wx = b.body.position.x, wy = b.body.position.y
     const x = cx + (wx * rc - wy * rs) * sc, y = cy + (wx * rs + wy * rc) * sc
-    const r = Math.max(1.2, b.r * sc)
-    if (x < -r * 4 || x > S + r * 4 || y < -r * 4 || y > S + r * 4) continue
+    const r = Math.max(1.4, b.r * sc)
+    if (x < -r * 5 || x > S + r * 5 || y < -r * 5 || y > S + r * 5) continue
     const alpha = b.leaving ? clamp(b.leaving / 2.5) : 1
-    let lit = 0
-    for (const st of stars) {
-      const d2 = (st.x - wx) ** 2 + (st.y - wy) ** 2
-      lit += starLevel(st) * 4000 / (4000 + d2)
-    }
-    lit = clamp(lit)
+    const bt = clamp(TH - Math.abs(b.tint) * 0.12)
     const pc = pal[b.hue % pal.length]
-    const dim = 0.62 + 0.38 * lit
-    let col: RGB = [pc[0] * dim, pc[1] * dim, pc[2] * dim]
-    if (lit > 0.01) col = [lerp(col[0], 240, lit * 0.35), lerp(col[1], 214, lit * 0.35), lerp(col[2], 180, lit * 0.35)]
+    const col = mix(tempRGB(bt), pc, 0.28)
     c.globalCompositeOperation = 'lighter'
-    glow(palGlow[b.hue % palGlow.length] ?? GLOW.blue, x, y, r * 3, alpha * 0.14, c)
+    glow(b.tint > 0.15 ? palGlow[b.hue % palGlow.length] : glowImg, x, y, r * 4.4, alpha * 0.45, c)
     c.globalCompositeOperation = 'source-over'
-    c.globalAlpha = alpha * (0.72 + 0.28 * lit)
-    drawShape(c, b.verts, x, y, r, b.body.angle + b.spin * t + rot, rgb(col as [number, number, number]))
+    c.globalAlpha = alpha
+    drawShape(c, b.verts, x, y, r * 0.72, b.body.angle + b.spin * t + rot, rgb(col))
   }
 
-  // 별
+  // 켠 별이 있으면 함께 밝힌다
   c.globalCompositeOperation = 'lighter'
   for (const st of stars) {
     const x = cx + (st.x * rc - st.y * rs) * sc, y = cy + (st.x * rs + st.y * rc) * sc
@@ -1230,12 +1235,12 @@ function renderCard(u: Universe): HTMLCanvasElement {
   c.globalAlpha = 1
 
   // 아래쪽 글자 바탕 그늘
-  const fade = c.createLinearGradient(0, 740, 0, S)
+  const fade = c.createLinearGradient(0, 770, 0, S)
   fade.addColorStop(0, 'rgba(0,0,0,0)')
   fade.addColorStop(0.55, 'rgba(0,0,0,0.68)')
   fade.addColorStop(1, 'rgba(0,0,0,0.92)')
   c.fillStyle = fade
-  c.fillRect(0, 740, S, S - 740)
+  c.fillRect(0, 770, S, S - 770)
 
   const font = "'Noto Serif KR', 'Apple SD Gothic Neo', 'Malgun Gothic', serif"
   c.textAlign = 'center'
@@ -1243,31 +1248,55 @@ function renderCard(u: Universe): HTMLCanvasElement {
 
   // 위쪽 표지
   c.font = `500 18px ${font}`
-  c.fillStyle = 'rgba(244,241,234,0.52)'
+  c.fillStyle = 'rgba(244,241,234,0.6)'
   c.fillText('Y O U   A R E   H E R E', cx, 78)
 
-  // 우주 이름
-  let titleSize = 76
-  c.font = `600 ${titleSize}px ${font}`
-  const tw = c.measureText(u.name).width
-  if (tw > S - 140) {
-    titleSize = Math.floor(titleSize * ((S - 140) / tw))
-    c.font = `600 ${titleSize}px ${font}`
+  // 우주 이름 ("우주"는 본 이름보다 작게 붙인다)
+  const baseName = u.name.replace(/ 우주$/, '')
+  const hasSuffix = baseName !== u.name
+  let titleSize = 80
+  const measureTitle = (sz: number) => {
+    c.font = `600 ${sz}px ${font}`
+    const w1 = c.measureText(baseName).width
+    if (!hasSuffix) return { w1, w2: 0, gap: 0 }
+    c.font = `500 ${Math.round(sz * 0.42)}px ${font}`
+    const w2 = c.measureText('우주').width
+    return { w1, w2, gap: Math.round(sz * 0.22) }
   }
-  const grad = c.createLinearGradient(cx - 260, 0, cx + 260, 0)
+  let m = measureTitle(titleSize)
+  if (m.w1 + m.gap + m.w2 > S - 140) {
+    titleSize = Math.floor(titleSize * ((S - 140) / (m.w1 + m.gap + m.w2)))
+    m = measureTitle(titleSize)
+  }
+  const totalW = m.w1 + m.gap + m.w2
+  const startX = cx - totalW / 2
+  const grad = c.createLinearGradient(startX, 0, startX + m.w1, 0)
   grad.addColorStop(0, css(pal[0]))
   grad.addColorStop(1, css(pal[1 % pal.length]))
+  c.textAlign = 'left'
+  c.textBaseline = 'alphabetic'
+  c.shadowColor = 'rgba(0,0,0,0.55)'
+  c.shadowBlur = 18
+  c.font = `600 ${titleSize}px ${font}`
   c.fillStyle = grad
-  c.fillText(u.name, cx, 1004)
+  c.fillText(baseName, startX, 1028)
+  if (hasSuffix) {
+    c.font = `500 ${Math.round(titleSize * 0.42)}px ${font}`
+    c.fillStyle = 'rgba(244,241,234,0.88)'
+    c.fillText('우주', startX + m.w1 + m.gap, 1026)
+  }
+  c.shadowBlur = 0
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
 
   // 우주 설명과 주소
   c.font = `400 24px ${font}`
-  c.fillStyle = 'rgba(244,241,234,0.74)'
-  c.fillText(`${PALETTES[u.opts.palette].name} 빛 · ${CLUMPS[u.opts.clump]} 꼴 · ${STAGE_NAMES[u.stage]} · 별 ${stars.length}개`, cx, 1076)
+  c.fillStyle = 'rgba(244,241,234,0.78)'
+  c.fillText(`${PALETTES[u.opts.palette].name} 빛 · ${CLUMPS[u.opts.clump]} 꼴 · ${STAGE_NAMES[u.stage]} · 별 ${stars.length}개`, cx, 1084)
   if (location.host) {
     c.font = `400 18px ${font}`
-    c.fillStyle = 'rgba(244,241,234,0.38)'
-    c.fillText(location.host, cx, 1134)
+    c.fillStyle = 'rgba(244,241,234,0.42)'
+    c.fillText(location.host, cx, 1138)
   }
   return out
 }
