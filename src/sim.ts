@@ -51,9 +51,20 @@ const STAGE_SHAPE = {
   3: { friction: 0.04, rMin: 3.2, rMax: 10 },
 } as const
 
+export interface SettledBlob {
+  x: number
+  y: number
+  r: number
+  tint: number
+  hue: number
+  verts: Float32Array | null
+  ang: number
+}
+
 export class Sim {
   engine = Engine.create({ gravity: { x: 0, y: 0, scale: 0 }, enableSleeping: false })
   blobs: Blob[] = []
+  settledBlobs: SettledBlob[] = []
   stars: Star[] = []
   time = 0
   spread = 400
@@ -72,12 +83,19 @@ export class Sim {
   dlife = new Float32Array(0) // 1 보통, 0~1 흘러 나가며 사라지는 중, -1 빈칸
   dustCount = 0
   dustFriction = 0.03
+  // 터진 직후 퍼져 놓인 먼지 자리(이미지 저장에 쓴다)
+  sdx = new Float32Array(0)
+  sdy = new Float32Array(0)
+  sdsz = new Float32Array(0)
+  settledDustCount = 0
 
   reset() {
     Composite.clear(this.engine.world, false)
     this.blobs = []
+    this.settledBlobs = []
     this.stars = []
     this.dustCount = 0
+    this.settledDustCount = 0
     this.shape = null
     this.time = 0
   }
@@ -101,7 +119,8 @@ export class Sim {
       const a = pl.a
       const d = pl.d * shape.spread
       const k = 1 + skew * Math.cos(2 * (a - skewA))
-      const r = (st.rMin + (st.rMax - st.rMin) * rand() ** 1.8) * shape.size
+      const baseR = st.rMin + (st.rMax - st.rMin) * rand() ** 1.8
+      const r = baseR * shape.size
       const x0 = Math.cos(a) * (4 + rand() * 10)
       const y0 = Math.sin(a) * (4 + rand() * 10)
       const body = Bodies.circle(x0, y0, r, {
@@ -114,7 +133,17 @@ export class Sim {
       const v = d * k * friction * 1.02
       Body.setVelocity(body, { x: Math.cos(a) * v, y: Math.sin(a) * v })
       Composite.add(this.engine.world, body)
-      this.blobs.push(this.newBlob(body, r, rand))
+      const b = this.newBlob(body, r, rand)
+      this.blobs.push(b)
+      this.settledBlobs.push({
+        x: Math.cos(a) * d * k,
+        y: Math.sin(a) * d * k,
+        r: baseR,
+        tint: b.tint,
+        hue: b.hue,
+        verts: b.verts,
+        ang: b.phase,
+      })
     }
     this.setDust(shape.dust, true)
   }
@@ -140,6 +169,9 @@ export class Sim {
     const R = shape.spread * 2.2 // 먼지 좌표에서 퍼지는 반지름
     this.dustFriction = STAGE_SHAPE[shape.stage as 1 | 2 | 3].friction * 1.1 / shape.slow
     if (burst) {
+      this.sdx = new Float32Array(n)
+      this.sdy = new Float32Array(n)
+      this.sdsz = new Float32Array(n)
       for (let i = 0; i < n; i++) {
         // 열에 여섯은 퍼지는 꼴을 따르고(조금 흐트러뜨려서), 나머지는 고르게 깔린다
         let a = rand() * Math.PI * 2
@@ -150,12 +182,17 @@ export class Sim {
           d = (pl.d + (rand() - 0.5) * 0.16) * R * 0.62
         }
         const v = d * this.dustFriction
+        const sz = 0.5 + rand() ** 3 * 1.4
         this.dx[i] = 0; this.dy[i] = 0
         this.dvx[i] = Math.cos(a) * v; this.dvy[i] = Math.sin(a) * v
-        this.dsz[i] = 0.5 + rand() ** 3 * 1.4
+        this.dsz[i] = sz
         this.dlife[i] = 1
+        this.sdx[i] = Math.cos(a) * d
+        this.sdy[i] = Math.sin(a) * d
+        this.sdsz[i] = sz
       }
       this.dustCount = n
+      this.settledDustCount = n
       return
     }
     // 흘러 나가던 먼지는 되돌려 세운다 (조절기를 왔다 갔다 할 때 끊기지 않게)
