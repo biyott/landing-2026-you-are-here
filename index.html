@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>YOU ARE HERE · 우주를 소개합니다</title>
+    <meta name="description" content="누르고 있으면 우주가 시작됩니다. 138억 년을 스크롤로 내려가면, 끝에 당신이 있습니다." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="YOU ARE HERE · 우주를 소개합니다" />
+    <meta property="og:description" content="누르고 있으면 우주가 시작됩니다. 138억 년을 스크롤로 내려가면, 끝에 당신이 있습니다." />
+    <meta property="og:url" content="https://biyott.github.io/you-are-here/" />
+    <meta property="og:image" content="https://biyott.github.io/you-are-here/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="검은 화면 가운데의 빛나는 점에서 나선이 감겨 나와 고리 세 겹에 닿는 장면" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="sky" aria-hidden="true"></canvas>
+
+    <div id="hud">
+      <div id="clock">빅뱅 전</div>
+      <div id="stamp" hidden><svg viewBox="0 0 24 24" aria-hidden="true"></svg><span></span></div>
+      <nav id="nav" aria-label="정거장">
+        <button type="button" class="nav-item" data-i="0">한 점</button>
+        <button type="button" class="nav-item" data-i="1">첫 몇 분</button>
+        <button type="button" class="nav-item" data-i="2">첫 빛</button>
+        <button type="button" class="nav-item" data-i="3">첫 별</button>
+        <button type="button" class="nav-item" data-i="4">지금</button>
+        <button type="button" class="nav-visit" aria-label="직접 가 보기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4" /><path d="M12 6.2l1.7 4.1 4.1 1.7-4.1 1.7L12 17.8l-1.7-4.1-4.1-1.7 4.1-1.7z" /></svg>
+        </button>
+      </nav>
+      <label id="weight">
+        <span class="weight-title">우주의 무게</span>
+        <input id="weight-range" type="range" min="0" max="2" step="0.02" value="1" />
+        <span id="weight-name"></span>
+      </label>
+    </div>
+
+    <aside id="shelf" aria-label="우주 도구">
+      <button id="sound" type="button" aria-label="우주 소리 켜기" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L13 19V5L7.6 9.5H4z" /><path class="wave" d="M15.5 9.4a3.6 3.6 0 0 1 0 5.2" /><path class="wave" d="M18 7a7 7 0 0 1 0 10" /></svg>
+        <span class="dock-label">소리</span>
+        <span class="sound-nudge" id="sound-nudge" aria-hidden="true">우주 소리를 켜 주세요<svg viewBox="0 0 36 36"><path class="tail" pathLength="100" d="M10 6c8-6 18-2 17 7-1 8-10 10-13 3-2-5 3-9 7-6 5 3 5 12 1 20" /><path class="head" d="M16 21l6 9 6-8" /></svg></span>
+      </button>
+      <button id="shelf-open" type="button">
+        <span class="orbs" aria-hidden="true"></span>
+        <b id="shelf-count">0</b>
+        <span class="dock-label">수집함</span>
+      </button>
+      <button id="lab-open" type="button" aria-label="우주 실험실: 직접 만들기" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3h5M10.5 3v6.2L5.2 18a2 2 0 0 0 1.7 3h10.2a2 2 0 0 0 1.7-3l-5.3-8.8V3M8 15h8" /><circle cx="11" cy="18" r="0.7" /><circle cx="13.6" cy="16.8" r="0.5" /></svg>
+        <span class="dock-label">실험실</span>
+      </button>
+      <button id="new-open" type="button" aria-label="새 우주: 지금 우주를 한 점으로 되감고 처음 화면으로 돌아갑니다" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 1 2.6 5.7M4.5 19v-4.6h4.6" /><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" /></svg>
+        <span class="dock-label">새 우주</span>
+        <span class="pig" aria-hidden="true">
+          <b>새로운 우주를 만들어 보세요</b>
+          <svg viewBox="0 0 76 40"><path class="tail" pathLength="100" d="M24 32c-12 4-22-2-22-11 0-8 8-12 12-7 3 4 0 9-5 8-4-1-4-6 0-8 5-3 13-1 18 2 9 5 22 4 33-1" /><path class="head" d="M55 6l10 7-11 4" /></svg>
+        </span>
+      </button>
+    </aside>
+
+    <dialog id="drawer" class="panel" aria-labelledby="drawer-title">
+      <header>
+        <h2 id="drawer-title">우주 수집함</h2>
+        <button type="button" class="x" data-close aria-label="닫기">×</button>
+      </header>
+      <p id="drawer-sum" class="panel-sub"></p>
+      <div class="meter" aria-hidden="true"><i id="drawer-meter"></i></div>
+      <div class="drawer-actions">
+        <button type="button" id="drawer-random" class="btn solid">무작위 새 우주 터뜨리기</button>
+        <button type="button" id="drawer-lab" class="btn">실험실에서 만들기</button>
+      </div>
+      <ol id="drawer-list"></ol>
+      <footer>
+        <button type="button" id="drawer-clear" class="btn ghost">수집함 비우기</button>
+      </footer>
+    </dialog>
+
+    <dialog id="lab" class="panel lab" aria-labelledby="lab-title">
+      <header>
+        <h2 id="lab-title">우주 실험실</h2>
+        <button type="button" class="x" data-close aria-label="닫기">×</button>
+      </header>
+      <p class="panel-sub">재료를 고르면 유리구슬 속 우주가 바뀝니다. 마음에 들면 불을 붙이세요.</p>
+      <div class="vessel"><canvas id="lab-preview" aria-hidden="true"></canvas></div>
+      <p id="lab-recipe" aria-live="polite"></p>
+      <p class="lab-mystery">이름은 터뜨려 봐야 압니다</p>
+      <form id="lab-form" method="dialog">
+        <div id="lab-groups"></div>
+        <label class="lab-range">
+          <span>우주의 무게 <b id="lab-weight-name"></b></span>
+          <input id="lab-weight" type="range" min="0" max="2" step="0.02" value="1" />
+        </label>
+        <footer>
+          <button type="button" id="lab-random" class="btn">뒤섞기</button>
+          <button type="submit" id="lab-go" class="btn solid ignite">불 붙이기</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <header id="hero">
+      <p class="eyebrow">우주를 소개합니다</p>
+      <h1 class="headline" data-split>모든 것은 한 점이었습니다</h1>
+    </header>
+    <div id="cta">
+      <span class="pill"><i aria-hidden="true"></i>누르고 있으세요</span>
+      <span class="cta-sub">놓으면 우주가 시작됩니다.</span>
+      <span class="cta-stages">오래 누를수록 크게 터집니다
+        <span class="stages" aria-label="불씨, 불꽃, 섬광 순으로 커집니다"><b>불씨</b><i>→</i><b>불꽃</b><i>→</i><b>섬광</b></span>
+      </span>
+    </div>
+    <div id="birth" aria-live="polite" hidden>
+      <p class="birth-no"></p>
+      <p class="birth-name nick"></p>
+      <p class="birth-sub"></p>
+      <p class="birth-hint"></p>
+    </div>
+    <div id="chapter" aria-hidden="true">
+      <p class="ch-no"></p>
+      <p class="ch-big"></p>
+    </div>
+    <p id="caption" aria-live="polite"></p>
+    <p id="count" aria-live="polite"></p>
+    <p id="ring-label" aria-live="polite"></p>
+    <p id="release-hint" aria-live="polite"><i aria-hidden="true"></i><span id="release-text"></span></p>
+    <p id="toast" role="status"></p>
+    <div id="cue" aria-hidden="true"></div>
+
+    <p id="mark" aria-hidden="true">YOU ARE HERE</p>
+
+    <main id="track">
+      <section id="ending" aria-label="지금">
+        <div class="end">
+          <p class="sr">YOU ARE HERE</p>
+          <p class="lead words"><em>138억 년</em>이 걸려 여기까지 왔습니다. 당신 몸의 수소는 저 <em>첫 몇 분</em>에 만들어졌습니다.</p>
+          <p class="lead words strong">우주는 지금도 커지고 있습니다.</p>
+          <div class="card">
+            <p class="card-label">당신의 우주</p>
+            <p id="nick" class="nick"></p>
+            <p id="meta" class="meta"></p>
+            <div class="actions">
+              <button id="share" type="button" aria-label="내 우주 공유하기">
+                <canvas id="share-orb" class="btn-orb" aria-hidden="true"></canvas>
+                <span class="btn-label" aria-hidden="true">내 우주 공유하기</span>
+              </button>
+              <button id="lab-end" type="button" aria-label="우주 직접 만들기">
+                <span class="btn-label" aria-hidden="true">우주 직접 만들기</span>
+              </button>
+            </div>
+            <p id="share-msg" role="status"></p>
+          </div>
+          <p class="end-more">스크롤을 조금 더 내리면 빅뱅을 직접 만날 수 있습니다<i aria-hidden="true"></i></p>
+        </div>
+
+        <div id="visit">
+          <div class="visit-in">
+            <div class="visit-head">
+              <div class="visit-sigil" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" /><path d="M32 12.5l4.4 15.1 15.1 4.4-15.1 4.4L32 51.5l-4.4-15.1-15.1-4.4 15.1-4.4z" /><circle cx="32" cy="32" r="2" /></svg></div>
+              <p class="visit-eyebrow">직접 가 보기</p>
+              <h2>빅뱅에서 지구까지,<br />직접 걸어 들어가 보세요</h2>
+              <p class="visit-desc">국립과천과학관 자연사관 ‘탄생의 장’. 공간을 감싸는 와이드 영상으로 빅뱅부터 지구의 탄생까지를 보고, 44kg 철질 운석을 직접 만져 봅니다.</p>
+            </div>
+            <dl class="facts">
+              <div><dt>장소</dt><dd>경기도 과천시 상하벌로 110 국립과천과학관</dd></div>
+              <div><dt>오시는 길</dt><dd>지하철 4호선 대공원역 6번 출구 바로 앞</dd></div>
+              <div><dt>시간</dt><dd>화–일 9:30–17:30 (발권 마감 16:30) · 월요일 휴관</dd></div>
+              <div><dt>요금</dt><dd>상설전시 어른 4,000원 · 청소년 2,000원 · 7세 미만과 65세 이상 무료</dd></div>
+            </dl>
+            <div class="visit-go">
+              <a class="visit-cta" href="https://www.sciencecenter.go.kr/gnsm/exhibit/natural" target="_blank" rel="noopener noreferrer">국립과천과학관 자연사관 안내 <span aria-hidden="true">↗</span><span class="sr">(새 창)</span></a>
+              <p class="map-links">길찾기
+                <a href="https://map.kakao.com/link/search/국립과천과학관" target="_blank" rel="noopener noreferrer">카카오 지도 <span aria-hidden="true">↗</span><span class="sr">(새 창)</span></a>
+                <a href="https://map.naver.com/p/search/국립과천과학관" target="_blank" rel="noopener noreferrer">네이버 지도 <span aria-hidden="true">↗</span><span class="sr">(새 창)</span></a>
+              </p>
+            </div>
+            <div class="also">
+              <p class="also-label">비슷한 전시</p>
+              <p>서대문자연사박물관 3층 지구환경관 ‘우주의 시작’. 우주의 대폭발에서 지구의 탄생까지를 입체영상으로 봅니다. 서울 서대문구 연희로32길 51.
+                <a href="https://namu.sdm.go.kr/web/main/exhibition/permanent/earth/view" target="_blank" rel="noopener noreferrer">전시 안내 <span aria-hidden="true">↗</span><span class="sr">(새 창)</span></a></p>
+            </div>
+            <p class="visit-note">2026년 12월 1일 두 기관의 공식 누리집에서 확인한 내용입니다. 휴관일과 요금은 바뀔 수 있으니 가기 전에 공식 안내를 확인하세요. 이 페이지는 두 기관과 관계없는 개인 출품작입니다.</p>
+          </div>
+        <details id="credits">
+          <summary>물리 Matter.js (MIT) · 글꼴 Noto Serif KR (OFL) · 수치 NASA, Planck 외 · 한 점은 비유입니다</summary>
+          <div class="credits-body">
+            <p>한 점은 비유입니다. 빅뱅은 공간 속 폭발이 아니라 공간 자체의 팽창입니다. 화면의 간격과 속도는 실제 비율이 아닙니다.</p>
+            <p>수치 출처</p>
+            <ul>
+              <li>1초 뒤 100억 도, 몇 분 만의 수소와 헬륨, 38만 년, 2억 년의 어둠, 138억 년, 팽창: NASA, “Cosmic History” · science.nasa.gov/universe/overview</li>
+              <li>92억 년째 태양 (약 46억 년 전): NASA, “Solar System Facts” · science.nasa.gov/solar-system/solar-system-facts</li>
+              <li>지금도 커지는 우주 (허블 상수 67.4 km/s/Mpc): Planck Collaboration, “Planck 2018 results. VI” · arxiv.org/abs/1807.06209</li>
+              <li>몸의 수소: BBC Science Focus · sciencefocus.com/the-human-body/what-is-the-human-body-made-of, PBS NOVA · pbs.org/wgbh/nova/article/star-in-you</li>
+            </ul>
+            <p>전시 정보: 국립과천과학관 누리집(자연사관 전시 탐구, 개인관람, 교통안내) · sciencecenter.go.kr, 서대문자연사박물관 누리집(지구환경관) · namu.sdm.go.kr (2026년 12월 1일 확인)</p>
+            <p>Matter.js 0.20.0 · Copyright (c) Liam Brummitt and contributors · MIT License · github.com/liabru/matter-js</p>
+            <p>글꼴 Noto Serif KR · Copyright 2012 Google Inc. · SIL Open Font License 1.1 · fonts.google.com/noto/specimen/Noto+Serif+KR (쓰는 글자만 추려 담았습니다)</p>
+            <p>그림은 모두 코드로 그렸습니다. 소리도 코드로 만들었습니다(Web Audio). 외부 이미지와 음원은 쓰지 않았습니다. 우주 수집함은 이 기기에만 저장되고 어디로도 보내지 않습니다.</p>
+          </div>
+        </details>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
