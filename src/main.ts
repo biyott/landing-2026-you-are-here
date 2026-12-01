@@ -274,9 +274,20 @@ window.addEventListener('wheel', () => {
   if (t - wheelAt > 260) bumpGest() // 조금 떠 나갔다가 다시 오면 새 동작으로 센다
   wheelAt = t
 }, { passive: true })
-document.addEventListener('touchstart', bumpGest, { passive: true })
+// 터치 기기: 끝에서 멈출 때 스크롤 잠금을 한 번만 건다. 프레임마다 scrollTo로 되돌리면 손가락이 떠난 뒤의 관성과 싸워 화면이 튕긴다.
+let scrollLocked = false
+const lockScroll = (on: boolean) => {
+  if (scrollLocked === on) return
+  scrollLocked = on
+  document.documentElement.style.overflowY = on ? 'hidden' : ''
+}
+document.addEventListener('touchstart', () => {
+  bumpGest()
+  if (scrollLocked) { stopReleased = true; lockScroll(false) } // 새로 닿으면 그 자리에서 바로 잠금을 해제한다
+}, { passive: true })
 window.addEventListener('keydown', (e) => { if (e.code === 'ArrowDown' || e.code === 'PageDown' || e.code === 'End') bumpGest() })
 function updateStop() {
+  if (!stopArmed || stopReleased) lockScroll(false)
   if (!universe || rewind) return
   const max = trackMax()
   if (max <= 0) return
@@ -293,7 +304,8 @@ function updateStop() {
     }
   }
   if (!stopArmed || stopReleased) return
-  if (window.scrollY > max) window.scrollTo(0, max) // 관성을 덜어 내고 그 자리에 머문다
+  if (window.scrollY > max) window.scrollTo(0, max) // 넘어간 만큼 한 번 되돌린다
+  if (coarse) lockScroll(true) // 관성은 잠금이 끊는다
   if (gest > armedGest) stopReleased = true // 새 동작: 이제 구역 B로 넘어간다
 }
 
