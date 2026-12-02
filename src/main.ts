@@ -955,6 +955,7 @@ function updateCharge(dt: number) {
   if (!dot.x) { dot.x = W / 2; dot.y = H / 2 }
 
   if (charge.implode > 0) {
+    space.setCharge(0, false, true)
     charge.implode -= dt
     if (charge.implode <= 0) { const pre = pendingPreset, auto = pendingAuto; pendingPreset = null; pendingAuto = false; bang(charge.pending, charge.x, charge.y, auto, pre) }
     return
@@ -964,11 +965,13 @@ function updateCharge(dt: number) {
   const want = !universe && !press && !autoCharge ? clamp((pRaw - 0.01) / 0.045) * (STAGE_AT[1] + 0.05) : 0
   if (press?.kind === 'charge' || autoCharge) {
     charge.hold += dt * (autoCharge ? 3 : 1)
+    space.setCharge(clamp(charge.hold / STAGE_AT[3]), true)
     const st = chargeStage(charge.hold)
     if (st > charge.stage) {
       charge.stage = st
       charge.pulse[st - 1] = 1
       vibrate([0, 12, 18, 30][st])
+      space.stagePing(st)
       showStages(st)
       ui.ringLabel.classList.remove('pop'); void ui.ringLabel.offsetWidth; ui.ringLabel.classList.add('pop')
     }
@@ -992,6 +995,7 @@ function updateCharge(dt: number) {
     const rate = 18 + charge.hold * 26
     if (Math.random() < rate * dt) sparks.push({ a: Math.random() * TAU, d: ringR() * (1.4 + Math.random()), v: 0, life: 1 })
   } else if (want > 0 || scrollCharging) {
+    space.setCharge(0, false)
     if (!scrollCharging) {
       scrollCharging = true
       charge.stage = 0; charge.drain = 0; charge.pulse = [0, 0, 0]
@@ -1011,9 +1015,12 @@ function updateCharge(dt: number) {
       startBurst(1)
     } else if (charge.hold <= 0 && want <= 0) scrollCharging = false
   } else if (charge.drain > 0) {
+    space.setCharge(0, false)
     // 놓치면 빛이 사그라든다
     charge.hold = Math.max(0, charge.hold - dt * 2)
     if (charge.hold <= 0) { charge.drain = 0; charge.stage = 0 }
+  } else {
+    space.setCharge(0, false)
   }
   for (let i = 0; i < 3; i++) charge.pulse[i] = Math.max(0, charge.pulse[i] - dt * 2.5)
   for (let i = sparks.length - 1; i >= 0; i--) {
@@ -1049,6 +1056,8 @@ function updatePull(dt: number) {
   gatherHintA += ((wantHint ? 1 : 0) - gatherHintA) * (1 - Math.exp(-dt * (wantHint ? 2.2 : 7)))
   if (gatherHintA < 0.005 && !wantHint) gatherHintA = 0
   const pr = press
+  const gathering = !!pr && pr.kind === 'pull' && !!universe && !!gather && gather.held && gatherAllowed()
+  space.setGather(gather ? clamp(gather.fill) : 0, gathering)
   if (!pr || pr.kind !== 'pull' || !universe) { sim.pull = null; return }
   const station = TL.stationAt(p)
   // 지금 정거장에서 마우스 끌기는 우주를 돌리는 데 쓴다
@@ -1072,6 +1081,7 @@ function updatePull(dt: number) {
         saveCurrent()
         renderShelf()
         vibrate(14)
+        space.starIgnite()
       }
       gather = null
     }
