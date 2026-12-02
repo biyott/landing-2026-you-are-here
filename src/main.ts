@@ -1065,7 +1065,13 @@ function setCaption(text: string) {
         cue.className = 'hold-cue'
         addWords(cue, TL.HOLD_CUE, true)
         ui.caption.append(cue)
-        if (after) { ui.caption.append(' '); addWords(ui.caption, after) }
+        if (after) {
+          ui.caption.append(' ')
+          const tail = document.createElement('span')
+          tail.className = 'hold-tail'
+          addWords(tail, after)
+          ui.caption.append(tail)
+        }
       } else {
         addWords(ui.caption, line)
       }
