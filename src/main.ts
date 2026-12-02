@@ -1335,13 +1335,47 @@ function renderCard(u: Universe): HTMLCanvasElement {
   c.textAlign = 'center'
   c.textBaseline = 'middle'
 
-  // 위쪽 표지
-  c.shadowColor = 'rgba(0,0,0,0.7)'
-  c.shadowBlur = 10
+  // YOU ARE HERE 표식: 한가운데가 아닌 평범한 점 하나에 고리와 꺾은 선을 잇는다
+  const markCands: Array<[number, number]> = []
+  for (let i = 0; i < n; i++) {
+    const sz = sim.sdsz[i]
+    if (sz < 0.75 || sz > 1.55) continue
+    const px = cx + (sim.sdx[i] * rc - sim.sdy[i] * rs) * dsc
+    const py = cy + (sim.sdx[i] * rs + sim.sdy[i] * rc) * dsc
+    if (px < 200 || px > 920 || py < 160 || py > 430) continue
+    if (Math.hypot(px - cx, py - cy) < 165) continue
+    markCands.push([px, py])
+  }
+  const [mx, my] = markCands.length ? markCands[u.seed % markCands.length] : [420, 270]
+  const mrr = 15
+  c.globalCompositeOperation = 'lighter'
+  glow(GLOW.star, mx, my, mrr * 3.1, 0.48, c)
+  c.globalCompositeOperation = 'source-over'
+  c.fillStyle = '#fff'
+  c.beginPath(); c.arc(mx, my, 2.3, 0, TAU); c.fill()
+  c.strokeStyle = css(pal[0])
+  c.lineWidth = 2.4
+  c.beginPath(); c.arc(mx, my, mrr, 0, TAU); c.stroke()
+  c.globalAlpha = 0.34
+  c.lineWidth = 1.4
+  c.beginPath(); c.arc(mx, my, mrr + 13, 0, TAU); c.stroke()
+  c.globalAlpha = 1
+  const mside = mx > 660 ? -1 : 1
+  c.strokeStyle = 'rgba(244,241,234,0.92)'
+  c.lineWidth = 2
+  c.beginPath()
+  c.moveTo(mx + mside * mrr * 0.72, my - mrr * 0.72)
+  c.lineTo(mx + mside * 44, my - 44)
+  c.lineTo(mx + mside * 72, my - 44)
+  c.stroke()
+  c.shadowColor = 'rgba(0,0,0,0.85)'
+  c.shadowBlur = 12
   c.font = `500 18px ${font}`
-  c.fillStyle = 'rgba(244,241,234,0.72)'
-  c.fillText('Y O U   A R E   H E R E', cx, 66)
+  c.fillStyle = 'rgba(244,241,234,0.94)'
+  c.textAlign = mside > 0 ? 'left' : 'right'
+  c.fillText('Y O U   A R E   H E R E', mx + mside * 84, my - 44)
   c.shadowBlur = 0
+  c.textAlign = 'center'
 
   // 우주 이름 ("우주"는 본 이름보다 작게 붙인다)
   const baseName = u.name.replace(/ 우주$/, '')
