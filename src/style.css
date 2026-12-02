@@ -490,24 +490,34 @@ body.bright #chapter { color: #4a2a12; }
   text-shadow: 0 0 2px var(--scrim), 0 0 14px var(--scrim);
 }
 #caption.out { transform: translate(-50%, 10px); }
-#caption.hold-prompt .hold-lead { color: rgba(244, 241, 234, 0.74); font-size: 0.9em; }
+#caption.hold-prompt .hold-lead { color: rgba(244, 241, 234, 0.72); font-size: 0.9em; }
 .hold-cue {
-  font-size: 1.22em; font-weight: 600; letter-spacing: -0.015em;
-  color: color-mix(in srgb, var(--you2) 72%, var(--you1));
+  font-size: 1.26em; font-weight: 700; letter-spacing: -0.015em;
+  color: color-mix(in srgb, var(--you2) 68%, var(--you1));
 }
 .hold-cue .rx { color: color-mix(in srgb, #fff calc(var(--g, 0) * 85%), currentColor); }
 .hold-cue .w {
-  animation: holdcue 2.6s ease-in-out infinite;
-  animation-delay: calc(var(--i, 0) * 140ms);
+  margin: 0 0.09em; will-change: transform, filter;
+  transform-origin: var(--ox, 50%) var(--oy, 62%);
+  animation: holdcue 2s cubic-bezier(0.32, 0.04, 0.25, 1) infinite;
 }
+/* 단어별로 확대·축소 박자는 맞추되, 각도·높이·확대폭을 조금씩 다르게 주어 생동감을 만든다 */
+.hold-cue .w:nth-of-type(1) { --r0: 0.8deg; --r1: -3.2deg; --hx: -1.5px; --hy: -5px; --hs: 1.18; --ox: 56%; --oy: 66%; }
+.hold-cue .w:nth-of-type(2) { --r0: -0.7deg; --r1: 2.6deg; --hx: 0.5px; --hy: -3.5px; --hs: 1.15; --ox: 46%; --oy: 60%; }
+.hold-cue .w:nth-of-type(3) { --r0: 0.6deg; --r1: -2.2deg; --hx: 0px; --hy: -7px; --hs: 1.24; --ox: 50%; --oy: 66%; }
+.hold-cue .w:nth-of-type(4) { --r0: -0.9deg; --r1: 3.4deg; --hx: 1.5px; --hy: -4.5px; --hs: 1.17; --ox: 42%; --oy: 62%; }
 @keyframes holdcue {
   0%, 100% {
-    transform: translateY(0) scale(1);
-    text-shadow: 0 0 10px color-mix(in srgb, var(--you1) 50%, transparent), 0 0 2px var(--scrim);
+    transform: translate(0, 0) scale(0.95) rotate(var(--r0, 0deg));
+    filter: brightness(0.94);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--you1) 42%, transparent), 0 0 2px var(--scrim);
+    animation-timing-function: cubic-bezier(0.22, 1.18, 0.36, 1);
   }
-  45% {
-    transform: translateY(-3px) scale(1.07);
-    text-shadow: 0 0 20px color-mix(in srgb, var(--you1) 92%, transparent), 0 0 36px color-mix(in srgb, var(--you2) 48%, transparent);
+  38% {
+    transform: translate(var(--hx, 0px), var(--hy, -5px)) scale(var(--hs, 1.18)) rotate(var(--r1, 0deg));
+    filter: brightness(1.26);
+    text-shadow: 0 0 22px color-mix(in srgb, var(--you1) 95%, transparent), 0 0 42px color-mix(in srgb, var(--you2) 55%, transparent);
+    animation-timing-function: ease-in-out;
   }
 }
 #count { top: calc(62% + 4.4em); font-size: 13px; color: var(--dim); }
