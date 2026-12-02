@@ -245,6 +245,7 @@ const burst = {
 // 첫 별 켜기
 type Gather = { x: number; y: number; fill: number; held: boolean; flare: number }
 let gather: Gather | null = null
+let gatherHintA = 0
 const ignitions: Array<{ x: number; y: number; t: number; sx: number; sy: number }> = []
 // 구석 점 되감기
 let rewind: null | { t: number; start: number } = null // 새 우주: 모든 것이 한 점으로 되감기는 중
@@ -811,6 +812,7 @@ function resetUniverse() {
   universe = null
   sim.reset()
   gather = null
+  gatherHintA = 0
   ignitions.length = 0
   ui.stamp.hidden = true
   ui.hero.classList.remove('blown')
@@ -979,6 +981,9 @@ function updateMotes(dt: number) {
 }
 
 function updatePull(dt: number) {
+  const wantHint = !!universe && !rewind && TL.stationAt(p) === 3 && sim.stars.length === 0 && !gather && !press
+  gatherHintA += ((wantHint ? 1 : 0) - gatherHintA) * (1 - Math.exp(-dt * (wantHint ? 2.2 : 7)))
+  if (gatherHintA < 0.005 && !wantHint) gatherHintA = 0
   const pr = press
   if (!pr || pr.kind !== 'pull' || !universe) { sim.pull = null; return }
   const station = TL.stationAt(p)
@@ -1031,15 +1036,38 @@ function setCaption(text: string) {
   captionTimer = window.setTimeout(() => {
     // 어절마다 감싸 포인터에 반응하게 한다
     ui.caption.textContent = ''
-    text.split('\n').forEach((line, li) => {
-      if (li) ui.caption.append(document.createElement('br'))
-      line.split(' ').forEach((word, wi) => {
-        if (wi) ui.caption.append(' ')
+    const isHold = text === TL.CAPTIONS[3]
+    ui.caption.classList.toggle('hold-prompt', isHold)
+    const addWords = (parent: Node, seg: string, indexed = false) => {
+      seg.split(' ').forEach((word, wi) => {
+        if (wi) parent.appendChild(document.createTextNode(' '))
         const w = document.createElement('span')
         w.className = 'w rx'
+        if (indexed) w.style.setProperty('--i', String(wi))
         w.textContent = word
-        ui.caption.append(w)
+        parent.appendChild(w)
       })
+    }
+    text.split('\n').forEach((line, li) => {
+      if (li) ui.caption.append(document.createElement('br'))
+      if (isHold && li === 0) {
+        const lead = document.createElement('span')
+        lead.className = 'hold-lead'
+        addWords(lead, line)
+        ui.caption.append(lead)
+      } else if (isHold && line.includes(TL.HOLD_CUE)) {
+        const idx = line.indexOf(TL.HOLD_CUE)
+        const before = line.slice(0, idx).trim()
+        const after = line.slice(idx + TL.HOLD_CUE.length).trim()
+        if (before) { addWords(ui.caption, before); ui.caption.append(' ') }
+        const cue = document.createElement('span')
+        cue.className = 'hold-cue'
+        addWords(cue, TL.HOLD_CUE, true)
+        ui.caption.append(cue)
+        if (after) { ui.caption.append(' '); addWords(ui.caption, after) }
+      } else {
+        addWords(ui.caption, line)
+      }
     })
     if (text) ui.caption.classList.remove('out')
   }, 550) // 지나 온 자막이 느리게 사그라들 만큼 기다린다
@@ -2303,7 +2331,38 @@ function drawCharge() {
   ctx.beginPath(); ctx.arc(x + jx, y + jy, core, 0, TAU); ctx.fill()
 }
 
+function drawGatherHint() {
+  if (gatherHintA <= 0.005 || !universe) return
+  const a = gatherHintA
+  const R = gatherR()
+  const x = W * 0.5, y = H * 0.43
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  const breath = reduceMotion.matches ? 0.5 : 0.5 - 0.5 * Math.cos(now * 2.2)
+  glow(palGlow[0], x, y, 24 + breath * 16, (0.22 + breath * 0.16) * a)
+  glow(GLOW.star, x, y, 8 + breath * 6, (0.35 + breath * 0.25) * a)
+  ctx.strokeStyle = 'rgb(255,232,190)'
+  if (reduceMotion.matches) {
+    ctx.globalAlpha = 0.22 * a
+    ctx.lineWidth = 1.1
+    ctx.beginPath(); ctx.arc(x, y, R * 0.65, 0, TAU); ctx.stroke()
+  } else {
+    for (let i = 0; i < 2; i++) {
+      const ph = ((now / 2.8) + i * 0.5) % 1
+      const r = R * (0.22 + (1 - (1 - ph) ** 2) * 0.85)
+      ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.34 * a
+      ctx.lineWidth = 1.15
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke()
+    }
+  }
+  ctx.globalAlpha = (0.5 + breath * 0.32) * a
+  ctx.fillStyle = '#fff5dc'
+  ctx.beginPath(); ctx.arc(x, y, 2.5 + breath * 1.1, 0, TAU); ctx.fill()
+  ctx.restore()
+}
+
 function drawGather() {
+  drawGatherHint()
   const g = gather
   if (!g || !universe) return
   if (g.fill <= 0) return
