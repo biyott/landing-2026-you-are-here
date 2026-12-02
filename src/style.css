@@ -490,6 +490,8 @@ body.bright #chapter { color: #4a2a12; }
   text-shadow: 0 0 2px var(--scrim), 0 0 14px var(--scrim);
 }
 #caption.out { transform: translate(-50%, 10px); }
+#caption.hold-prompt { top: calc(62% - 0.65em); }
+#caption.hold-prompt .hold-top { display: block; margin-bottom: 0.65em; }
 #caption.hold-prompt .hold-lead { color: rgba(244, 241, 234, 0.72); font-size: 0.9em; }
 .hold-cue {
   font-size: 1.26em; font-weight: 700; letter-spacing: -0.015em;

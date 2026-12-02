@@ -1050,10 +1050,10 @@ function setCaption(text: string) {
       })
     }
     text.split('\n').forEach((line, li) => {
-      if (li) ui.caption.append(document.createElement('br'))
-      if (dimLead && li === 0) {
+      if (li && !(hasHold && li === 1)) ui.caption.append(document.createElement('br'))
+      if (hasHold && li === 0) {
         const lead = document.createElement('span')
-        lead.className = 'hold-lead'
+        lead.className = dimLead ? 'hold-top hold-lead' : 'hold-top'
         addWords(lead, line)
         ui.caption.append(lead)
       } else if (hasHold && line.includes(TL.HOLD_CUE)) {
