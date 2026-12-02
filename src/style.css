@@ -611,7 +611,14 @@ body.bright #chapter { color: #4a2a12; }
   text-shadow: 0 0 calc(clamp(var(--glow, 0), 0, 1) * 15px) color-mix(in srgb, var(--you2) calc(clamp(var(--glow, 0), 0, 1) * 85%), transparent);
 }
 
-/* 스크롤이 멈춰 있는데 더 내리려 할 때: 안내가 한 번 깜빡 살아난다 */
+/* 스크롤이 멈춰 있는데 더 내리려 할 때: 한 번 부딪혀 튕기고 안내가 살아난다 */
+#ending.gate .end { animation: gatebump 0.44s cubic-bezier(0.22, 0.9, 0.36, 1) both; }
+@keyframes gatebump {
+  0% { transform: translateY(0); }
+  28% { transform: translateY(-16px); }
+  62% { transform: translateY(4px); }
+  100% { transform: translateY(0); }
+}
 #ending.gate .end-more { color: #f4f1ea; }
 #ending.gate .end-more i { animation: cue 0.6s ease-in-out infinite; }
 /* 구역 A → B는 스크롤을 한 번 더: 구역 A가 위로 물러나고 구역 B가 올라온다. --out은 0→1 */
@@ -831,7 +838,7 @@ body.bright #chapter { color: #4a2a12; }
 
 @media (prefers-reduced-motion: reduce) {
   .panel[open], .orb.new, .vessel::before, .ignite, .nav-item.pop, .nav-item.next { animation: none; }
-  #cue, #cta .pill i, .nick .ch, #ending.in #nick, #birth:not(.out) .nick, #mark .ch, .hold-cue .w, .hold-tail { animation: none; }
+  #cue, #cta .pill i, .nick .ch, #ending.in #nick, #birth:not(.out) .nick, #mark .ch, .hold-cue .w, .hold-tail, #ending.gate .end { animation: none; }
   #release-hint i, #new-open.em, .pig, .pig b, .pig .tail, .pig .head, #sound .sound-nudge, #sound[aria-pressed='true'] svg { animation: none; }
   #sound .sound-nudge .tail { stroke-dashoffset: 0; animation: none; }
   #sound .sound-nudge .head { opacity: 1; animation: none; }  .pig .tail { stroke-dashoffset: 0; }

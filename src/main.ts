@@ -265,20 +265,50 @@ const trackMax = () => ui.track.offsetHeight - svhProbe.offsetHeight
 function readScroll() {
   const max = trackMax()
   pRaw = max > 0 ? clamp(window.scrollY / max) : 0
-  beyond = Math.max(0, window.scrollY - max)
+  beyond = stopArmed && !stopReleased ? 0 : Math.max(0, window.scrollY - max)
 }
 window.addEventListener('scroll', readScroll, { passive: true })
 
 // ── 마지막 화면에서 스크롤을 한 번 끊는다 ─────────────────
-// 트랙 끝(당신의 우주)에 닿으면 그 동작의 남은 관성을 덜어 내고 그 자리에 머문다. 새 동작(마우스·손가락·키)이 오면 구역 B로 넘어간다.
+// 트랙 끝(당신의 우주)에 닿으면 한 번 튕기고 그 자리에 머문다. 계속 내려도 움직이지 않고, 새 동작(마우스·손가락·키)이 오면 구역 B로 넘어간다.
 let stopArmed = false, stopReleased = false, stopFlash = false
-let gest = 0, armedGest = 0, wheelAt = 0
+let gest = 0, armedGest = 0, wheelAt = 0, gateTimer = 0, touchY = 0
 const bumpGest = () => { gest++ }
-window.addEventListener('wheel', () => {
+function armStop(max: number) {
+  if (stopArmed) return
+  stopArmed = true; armedGest = gest
+  if (window.scrollY > max) window.scrollTo(0, max)
+  beyond = 0
+  if (!stopFlash) {
+    stopFlash = true
+    clearTimeout(gateTimer)
+    ui.ending.classList.remove('gate')
+    void ui.ending.offsetWidth
+    ui.ending.classList.add('gate')
+    gateTimer = window.setTimeout(() => ui.ending.classList.remove('gate'), 900)
+  }
+}
+window.addEventListener('wheel', (e) => {
+  if ((e.target as Element)?.closest?.('dialog')) return
   const t = performance.now()
   if (t - wheelAt > 260) bumpGest() // 조금 떠 나갔다가 다시 오면 새 동작으로 센다
   wheelAt = t
-}, { passive: true })
+  if (!universe || rewind || stopReleased) return
+  const max = trackMax()
+  if (max <= 0) return
+  const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY
+  if (dy <= 0) return
+  if (!stopArmed && window.scrollY + dy >= max - 0.5) {
+    e.preventDefault()
+    window.scrollTo(0, max)
+    armStop(max)
+    return
+  }
+  if (stopArmed && !stopReleased) {
+    if (gest > armedGest) { stopReleased = true; return }
+    e.preventDefault()
+  }
+}, { passive: false })
 // 터치 기기: 끝에서 멈출 때 스크롤 잠금을 한 번만 건다. 프레임마다 scrollTo로 되돌리면 손가락이 떠난 뒤의 관성과 싸워 화면이 튕긴다.
 let scrollLocked = false
 const lockScroll = (on: boolean) => {
@@ -286,11 +316,31 @@ const lockScroll = (on: boolean) => {
   scrollLocked = on
   document.documentElement.style.overflowY = on ? 'hidden' : ''
 }
-document.addEventListener('touchstart', () => {
+document.addEventListener('touchstart', (e) => {
   bumpGest()
+  if (e.touches.length) touchY = e.touches[0].clientY
   if (scrollLocked) { stopReleased = true; lockScroll(false) } // 새로 닿으면 그 자리에서 바로 잠금을 해제한다
 }, { passive: true })
-window.addEventListener('keydown', (e) => { if (e.code === 'ArrowDown' || e.code === 'PageDown' || e.code === 'End') bumpGest() })
+document.addEventListener('touchmove', (e) => {
+  if (!stopArmed || stopReleased || !e.cancelable || e.touches.length !== 1) return
+  if ((e.target as Element)?.closest?.('dialog')) return
+  const y = e.touches[0].clientY
+  const dy = touchY - y
+  touchY = y
+  if (gest === armedGest && dy > 0) e.preventDefault()
+}, { passive: false })
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'ArrowDown' && e.code !== 'PageDown' && e.code !== 'End' && e.code !== 'Space') return
+  if (e.code === 'Space' && !universe) return
+  if (document.querySelector('dialog[open]')) return
+  if (stopArmed && !stopReleased) {
+    if (e.repeat) { e.preventDefault(); return }
+    bumpGest()
+    stopReleased = true
+    return
+  }
+  if (!e.repeat) bumpGest()
+})
 function updateStop() {
   if (!stopArmed || stopReleased) lockScroll(false)
   if (!universe || rewind) return
@@ -300,16 +350,10 @@ function updateStop() {
     if (stopArmed) { stopArmed = false; stopReleased = false; stopFlash = false }
     return
   }
-  if (!stopArmed && window.scrollY >= max - 0.5) {
-    stopArmed = true; armedGest = gest
-    if (!stopFlash) {
-      stopFlash = true
-      ui.ending.classList.add('gate')
-      window.setTimeout(() => ui.ending.classList.remove('gate'), 900)
-    }
-  }
+  if (!stopArmed && window.scrollY >= max - 0.5) armStop(max)
   if (!stopArmed || stopReleased) return
   if (window.scrollY > max) window.scrollTo(0, max) // 넘어간 만큼 한 번 되돌린다
+  beyond = 0
   if (coarse) lockScroll(true) // 관성은 잠금이 끊는다
   if (gest > armedGest) stopReleased = true // 새 동작: 이제 구역 B로 넘어간다
 }
@@ -679,6 +723,7 @@ function bang(stage: Stage, x: number, y: number, auto: boolean, preset: Preset 
   scale = Col.scaleFor(collection.length)
   // 새 우주가 시작되면 마지막 화면에서 끊어 두던 자리도 새로 잠긴다
   stopArmed = false; stopReleased = false; stopFlash = false
+  lockScroll(false)
   const c = counts()
   // 오래 누를수록 크게 터진다: 불씨는 화면 가운데에 머물고, 섬광은 구석까지 닿는다
   const spread = Math.sqrt((W * H) / (Math.PI * 0.6)) * [1, 0.62, 0.82, 1][stage]
@@ -822,6 +867,7 @@ function placeRingLabel(x: number, y: number) {
 function startRewind() {
   if (!universe || rewind) return
   endPress(true)
+  lockScroll(false)
   if (reduceMotion.matches) { clearShareParam(); resetUniverse(); return }
   rewind = { t: 0, start: window.scrollY }
 }
@@ -838,6 +884,7 @@ function resetUniverse() {
   endingAt = 0
   current = null
   stopArmed = false; stopReleased = false; stopFlash = false
+  lockScroll(false)
   orbit.tyaw = 0; orbit.tpitch = 0; orbit.yaw = 0; orbit.pitch = 0
   autoCharge = 0; pendingPreset = null; scrollCharging = false; pendingAuto = false
   cam.rot = cam.vrot = cam.u = cam.vu = 0; cam.station = 0; cam.zoom = 1
@@ -1754,6 +1801,7 @@ const navChars = navItems.map((b, i) => {
 navItems.forEach((b, i) => {
   b.addEventListener('click', () => {
     if (rewind) return
+    lockScroll(false)
     const max = trackMax()
     window.scrollTo({ top: NAV_AT[i] * max, behavior: reduceMotion.matches ? 'auto' : 'smooth' })
   })
@@ -1769,6 +1817,7 @@ navVisit.addEventListener('click', () => {
   if (rewind) return
   const max = trackMax()
   stopReleased = true // 한 번 끊은 자리를 풀고 안내 구역으로 간다
+  lockScroll(false)
   window.scrollTo({ top: max + window.innerHeight * 0.8, behavior: reduceMotion.matches ? 'auto' : 'smooth' })
 })
 let navTension = -1
