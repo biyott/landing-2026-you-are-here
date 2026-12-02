@@ -1036,8 +1036,9 @@ function setCaption(text: string) {
   captionTimer = window.setTimeout(() => {
     // 어절마다 감싸 포인터에 반응하게 한다
     ui.caption.textContent = ''
-    const isHold = text === TL.CAPTIONS[3]
-    ui.caption.classList.toggle('hold-prompt', isHold)
+    const hasHold = text.includes(TL.HOLD_CUE)
+    const dimLead = text === TL.CAPTIONS[3]
+    ui.caption.classList.toggle('hold-prompt', hasHold)
     const addWords = (parent: Node, seg: string, indexed = false) => {
       seg.split(' ').forEach((word, wi) => {
         if (wi) parent.appendChild(document.createTextNode(' '))
@@ -1050,12 +1051,12 @@ function setCaption(text: string) {
     }
     text.split('\n').forEach((line, li) => {
       if (li) ui.caption.append(document.createElement('br'))
-      if (isHold && li === 0) {
+      if (dimLead && li === 0) {
         const lead = document.createElement('span')
         lead.className = 'hold-lead'
         addWords(lead, line)
         ui.caption.append(lead)
-      } else if (isHold && line.includes(TL.HOLD_CUE)) {
+      } else if (hasHold && line.includes(TL.HOLD_CUE)) {
         const idx = line.indexOf(TL.HOLD_CUE)
         const before = line.slice(0, idx).trim()
         const after = line.slice(idx + TL.HOLD_CUE.length).trim()

@@ -79,13 +79,14 @@ export const recede = (p: number) => curve([[0.725, 1], [0.95, 0.07]], p)
 export const recenter = (p: number) => curve([[0.02, 0], [0.25, 1]], p)
 
 export const HOLD_CUE = '어둠 속을 누르고 있으면'
+const HOLD_LINE = `${HOLD_CUE} 그 자리로 가스가 모입니다.`
 export const CAPTIONS = [
   '누르고 있으세요.\n놓으면 우주가 시작됩니다.',
   '1초 뒤, 온도는 100억 도.\n몇 분 만에 수소와 헬륨이 만들어졌습니다.',
   '38만 년 뒤, 우주가 처음으로 투명해졌습니다.\n이때의 빛을 우리는 지금도 봅니다.',
-  `2억 년 동안 우주는 캄캄했습니다.\n${HOLD_CUE} 그 자리로 가스가 모입니다.`,
+  `2억 년 동안 우주는 캄캄했습니다.\n${HOLD_LINE}`,
 ]
-export const FIRST_STAR = '첫 별이 켜졌습니다.'
+export const FIRST_STAR = `첫 별이 켜졌습니다.\n${HOLD_LINE}`
 export const SUN = '92억 년째, 태양이 켜졌습니다.'
 
 // 지금 띄울 자막. 빈 문자열이면 자막 없음.
