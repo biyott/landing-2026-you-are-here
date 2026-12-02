@@ -530,6 +530,16 @@ document.addEventListener('pointermove', (e) => {
     press.y = charge.y = e.clientY
     return
   }
+  // 첫 별 모으기 중: 0.18초 이상 누르고 있으면 손가락이 조금 움직여도 취소하지 않고 따라간다.
+  if (press.touch && gather && gather.held && gatherAllowed()) {
+    if (performance.now() - press.at >= 180) {
+      press.x = gather.x = e.clientX
+      press.y = gather.y = e.clientY
+      return
+    }
+    if (Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > 12) endPress(true)
+    return
+  }
   // 그 밖의 누르기: 손가락이 10픽셀 넘게 움직이면 스크롤로 보고 취소한다.
   if (press.touch && Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > 10) endPress(true)
   // 지금 정거장에서는 끌어서 우주를 입체로 돌린다
@@ -539,17 +549,24 @@ document.addEventListener('pointermove', (e) => {
     press.x = e.clientX; press.y = e.clientY
   }
 })
-// 충전 중 끌기가 스크롤이 되지 않게 막는다. 다만 누르자마자 세로로 휙 쓸면 스크롤로 보고 놓아 준다.
+// 충전·별 모으기 중 끌기가 스크롤이 되지 않게 막는다. 다만 누르자마자 쓸면 스크롤로 보고 놓아 준다.
 document.addEventListener('touchmove', (e) => {
   const pr = press
-  if (!pr || pr.kind !== 'charge' || !pr.touch || !e.cancelable) return
-  if (!pr.dragging) {
-    const t = e.touches[0]
-    const dx = t.clientX - pr.sx, dy = t.clientY - pr.sy
-    if (performance.now() - pr.at < 150 && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.5) { endPress(true); return }
-    pr.dragging = true
+  if (!pr || !pr.touch || !e.cancelable || e.touches.length > 1) return
+  if (pr.kind === 'charge') {
+    if (!pr.dragging) {
+      const t = e.touches[0]
+      const dx = t.clientX - pr.sx, dy = t.clientY - pr.sy
+      if (performance.now() - pr.at < 150 && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.5) { endPress(true); return }
+      pr.dragging = true
+    }
+    e.preventDefault()
+    return
   }
-  e.preventDefault()
+  // 첫 별 모으기: 0.18초 이상 누르고 있으면 브라우저가 스크롤로 넘기지 않게 막는다.
+  if (gather && gather.held && gatherAllowed() && performance.now() - pr.at >= 180) {
+    e.preventDefault()
+  }
 }, { passive: false })
 document.addEventListener('pointerup', (e) => {
   if (press && press.id === e.pointerId) endPress(false)
