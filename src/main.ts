@@ -555,6 +555,7 @@ function fizzleOut(showHint: boolean) {
 }
 
 const gatherAllowed = () => !!universe && TL.stationAt(p) === 3 && sim.canLightStar()
+const orbitAllowed = (sx: number) => !!universe && !rewind && TL.stationAt(pRaw) === 4 && beyond < H * 0.2 && sx > 24 && sx < W - 24
 
 document.addEventListener('pointerdown', (e) => {
   if (!e.isPrimary || e.button !== 0) return
@@ -584,6 +585,22 @@ document.addEventListener('pointermove', (e) => {
     if (Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > 12) endPress(true)
     return
   }
+  // 지금 정거장: 터치로 가로 끌기를 시작하면 입체 회전으로 전환한다 (세로 끌기는 스크롤에 양보)
+  if (press.touch && press.kind === 'pull' && orbitAllowed(press.sx)) {
+    if (!press.dragging) {
+      const dx = e.clientX - press.sx, dy = e.clientY - press.sy
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.1) { endPress(true); return }
+      if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy)) {
+        press.dragging = true
+        press.x = e.clientX; press.y = e.clientY
+      }
+      return
+    }
+    orbit.tyaw += (e.clientX - press.x) * 0.0052
+    orbit.tpitch += (e.clientY - press.y) * 0.0042
+    press.x = e.clientX; press.y = e.clientY
+    return
+  }
   // 그 밖의 누르기: 손가락이 10픽셀 넘게 움직이면 스크롤로 보고 취소한다.
   if (press.touch && Math.hypot(e.clientX - press.sx, e.clientY - press.sy) > 10) endPress(true)
   // 지금 정거장에서는 끌어서 우주를 입체로 돌린다
@@ -603,6 +620,22 @@ document.addEventListener('touchmove', (e) => {
       const dx = t.clientX - pr.sx, dy = t.clientY - pr.sy
       if (performance.now() - pr.at < 150 && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.5) { endPress(true); return }
       pr.dragging = true
+    }
+    e.preventDefault()
+    return
+  }
+  // 지금 정거장 입체 회전: 가로 끌기가 시작되면 스크롤을 막고 회전을 이어 간다.
+  if (pr.kind === 'pull' && orbitAllowed(pr.sx)) {
+    if (!pr.dragging) {
+      const t = e.touches[0]
+      const dx = t.clientX - pr.sx, dy = t.clientY - pr.sy
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx) * 1.1) { endPress(true); return }
+      if (Math.abs(dx) > 5 && Math.abs(dx) >= Math.abs(dy)) {
+        pr.dragging = true
+        pr.x = t.clientX; pr.y = t.clientY
+        e.preventDefault()
+      }
+      return
     }
     e.preventDefault()
     return
@@ -1060,8 +1093,8 @@ function updatePull(dt: number) {
   space.setGather(gather ? clamp(gather.fill) : 0, gathering)
   if (!pr || pr.kind !== 'pull' || !universe) { sim.pull = null; return }
   const station = TL.stationAt(p)
-  // 지금 정거장에서 마우스 끌기는 우주를 돌리는 데 쓴다
-  if (station === 4 && !pr.touch) { sim.pull = null; return }
+  // 지금 정거장에서 끌기는 우주를 돌리는 데 쓴다
+  if (station === 4 && (!pr.touch || pr.dragging)) { sim.pull = null; return }
   const w = toWorld(pr.x, pr.y), d = toDust(pr.x, pr.y)
   const strength = clamp(pr.t / 0.25)
   sim.pull = { x: w.x, y: w.y, dx: d.x, dy: d.y, strength, swirl: station >= 3 ? 0.35 : 0.15 }
