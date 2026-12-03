@@ -1137,9 +1137,11 @@ let shownCaption = ''
 let captionTimer = 0
 function setCaption(text: string) {
   if (text === shownCaption) return
+  const wasEmpty = !shownCaption
   shownCaption = text
   clearTimeout(captionTimer)
   ui.caption.classList.add('out')
+  const fast = text.includes(TL.HOLD_CUE)
   captionTimer = window.setTimeout(() => {
     // 어절마다 감싸 포인터에 반응하게 한다
     ui.caption.textContent = ''
@@ -1184,7 +1186,7 @@ function setCaption(text: string) {
       }
     })
     if (text) ui.caption.classList.remove('out')
-  }, 550) // 지나 온 자막이 느리게 사그라들 만큼 기다린다
+  }, wasEmpty ? 0 : fast ? 220 : 550) // 첫 별 자막은 절반 이하로 빠르게 띄운다
 }
 let lastClock = ''
 function updateText() {
@@ -1192,7 +1194,8 @@ function updateText() {
   const charging = !!press && press.kind === 'charge' || charge.implode > 0 || autoCharge > 0 || scrollCharging
   const clock = banged ? TL.clockText(TL.cosmicSeconds(p)) : '빅뱅 전'
   if (clock !== lastClock) { ui.clock.textContent = clock; lastClock = clock }
-  setCaption(charging || rewind || !banged ? '' : TL.captionAt(p, banged, sim.stars.length))
+  const capP = TL.stationAt(pRaw) === 3 ? pRaw : p
+  setCaption(charging || rewind || !banged ? '' : TL.captionAt(capP, banged, sim.stars.length))
   updateLanding(banged, charging)
   const showLabel = charging || fizzle > 0
   ui.ringLabel.classList.toggle('out', !showLabel)
@@ -1917,7 +1920,7 @@ function setChapter(st: number) {
     split(ui.chapter.querySelector<HTMLElement>('.ch-big')!, c[1], true)
     void ui.chapter.offsetWidth
     ui.chapter.classList.add('in')
-  }, wasIn ? 1100 : 0) // 지나 온 글자가 느리게 사그라들 만큼 기다린다
+  }, wasIn ? (st === 3 ? 450 : 1100) : 0) // 첫 별 제목은 빠르게, 나머지는 느리게 사그라든 뒤 띄운다
 }
 
 for (const el of document.querySelectorAll<HTMLElement>('.words, #visit h2, .card-label, .btn-label')) splitWords(el)
