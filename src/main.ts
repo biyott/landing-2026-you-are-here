@@ -1262,11 +1262,11 @@ ui.share.addEventListener('click', async () => {
     catch (e) { if ((e as Error).name === 'AbortError') return }
   }
   try {
-    await navigator.clipboard.writeText(`${text} ${url}`)
+    await navigator.clipboard.writeText(`${text}\n${url}`)
     ui.shareMsg.textContent = '글과 주소를 복사했습니다'
     ui.share.classList.remove('done'); void ui.share.offsetWidth; ui.share.classList.add('done')
   } catch {
-    ui.shareMsg.textContent = `${text} ${url}`
+    ui.shareMsg.textContent = `${text}\n${url}`
     ui.shareMsg.style.userSelect = 'text'
   }
 })
@@ -2628,8 +2628,19 @@ space.tryStart()
 syncSound()
 
 // 주소에 공유된 우주가 있으면 첫 화면에서 곧바로 그 우주를 터뜨린다
-const shared = decodeUniverse(new URLSearchParams(location.search).get(SHARE_PARAM))
-if (shared) launch({ ...shared, shared: true })
+const rawShare = new URLSearchParams(location.search).get(SHARE_PARAM)
+const shared = decodeUniverse(rawShare)
+if (shared) {
+  const cleanTok = rawShare?.trim().split(/\s+/)[0]
+  if (cleanTok && rawShare !== cleanTok) {
+    try {
+      const u = new URL(location.href)
+      u.searchParams.set(SHARE_PARAM, cleanTok)
+      history.replaceState(null, '', u.pathname + u.search + u.hash)
+    } catch { /* 막힌 주소 */ }
+  }
+  launch({ ...shared, shared: true })
+}
 
 // 확인용: 자동 검사에서 상태를 읽는다
 ;(window as unknown as { __yah: unknown }).__yah = { sim, get universe() { return universe }, get p() { return p }, WEIGHTS, get weight() { return weight }, get collection() { return collection }, get scale() { return scale }, get dot() { return dot }, get pops() { return pops }, get soundOn() { return space.enabled }, get orbit() { return orbit }, soundInfo: () => space.info(), launch, cam, view }

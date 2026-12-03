@@ -47,9 +47,10 @@ export function encodeUniverse(seed: number, opts: Options, custom = false): str
 }
 
 export function decodeUniverse(token: string | null | undefined): SharedUniverse | null {
-  if (!token || token.length !== 9) return null
-  const hi = dec(token, 0, 4)
-  const lo = dec(token, 4, 5)
+  const clean = token?.trim().split(/\s+/)[0]
+  if (!clean || clean.length !== 9) return null
+  const hi = dec(clean, 0, 4)
+  const lo = dec(clean, 4, 5)
   if (hi < 0 || lo < 0) return null
   if ((hi >>> 23) & 1) return null
   const stage = ((hi >>> 20) & 3) + 1

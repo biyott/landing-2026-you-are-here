@@ -47,6 +47,15 @@ test('잘못된 토큰이나 범위 밖 값은 null을 돌려준다', () => {
   assert.equal(decodeUniverse('gAAAAAAAA'), null) // ver=1 (0x800000)
 })
 
+test('공유 문구가 주소 뒤에 공백으로 이어 붙어도 앞의 9글자 토큰을 복원한다', () => {
+  const base = decodeUniverse('AjG0OX713')
+  assert.ok(base)
+  assert.deepEqual(
+    decodeUniverse("AjG0OX713 나는 12월 3일 10시 12분에 '성냥 우주'를 시작했다. 불씨, 별 0개. 당신의 우주는?"),
+    base,
+  )
+})
+
 test('shareUrl은 현재 주소를 기준으로 쿼리 u만 남긴다', () => {
   const opts: Options = { stage: 2, weight: 1.24, palette: 4, shape: 2, clump: 3, gravity: 2 }
   const u1 = shareUrl('https://you-here.ev1.life/?utm=1&u=old#top', 123456789, opts, true)
