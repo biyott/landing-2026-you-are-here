@@ -929,7 +929,7 @@ function resetUniverse() {
 // ── 매 프레임 ──────────────────────────────────────────────
 let last = performance.now()
 function frame(ms: number) {
-  const dt = Math.min(0.05, (ms - last) / 1000)
+  const dt = Math.max(0, Math.min(0.05, (ms - last) / 1000))
   last = ms
   now = ms / 1000
   update(dt)
@@ -1251,19 +1251,21 @@ function updateMine() {
   ui.nick.title = `${when(u.startedAt, true)}에 ${STAGE_NAMES[u.stage]}${josa(u.stage)} 시작`
 }
 
-// 공유: 기기의 공유 창, 없으면 글과 주소를 복사한다. 다른 주소로 이동하지 않는다.
+// 공유: 기기의 공유 창, 실패하거나 없으면 글과 주소를 복사한다. 다른 주소로 이동하지 않는다.
 ui.share.addEventListener('click', async () => {
   const u = universe
   if (!u) return
   const url = shareUrl(location.href, u.seed, u.opts, u.custom)
   const text = `나는 ${when(u.startedAt, false)}에 '${u.name}'를 시작했다. ${STAGE_NAMES[u.stage]}, 별 ${sim.stars.length}개. 당신의 우주는?`
+  if (navigator.share) {
+    try { await navigator.share({ title: 'YOU ARE HERE', text, url }); return }
+    catch (e) { if ((e as Error).name === 'AbortError') return }
+  }
   try {
-    if (navigator.share) { await navigator.share({ title: 'YOU ARE HERE', text, url }); return }
     await navigator.clipboard.writeText(`${text} ${url}`)
     ui.shareMsg.textContent = '글과 주소를 복사했습니다'
     ui.share.classList.remove('done'); void ui.share.offsetWidth; ui.share.classList.add('done')
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') return
+  } catch {
     ui.shareMsg.textContent = `${text} ${url}`
     ui.shareMsg.style.userSelect = 'text'
   }
