@@ -28,7 +28,7 @@ const ui = {
   cue: $('cue'), track: $('track'), mark: $('mark'), share: $('share'), saveImg: $('save-img'), shareMsg: $('share-msg'),
   releaseHint: $('release-hint'), releaseText: $('release-text'),
   nav: $('nav'), hero: $('hero'), cta: $('cta'), birth: $('birth'), chapter: $('chapter'), ending: $('ending'),
-  sound: $('sound'),
+  sound: $('sound'), fs: $<HTMLButtonElement>('fs'),
   nick: $('nick'),
 }
 const navItems = [...document.querySelectorAll<HTMLButtonElement>('.nav-item')]
@@ -698,6 +698,12 @@ function drawPops() {
   ctx.globalCompositeOperation = 'source-over'
 }
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const active = document.activeElement as HTMLElement | null
+    const typing = active && (active.isContentEditable || active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && (active as HTMLInputElement).type !== 'range'))
+    if (!typing) { e.preventDefault(); toggleFullscreen() }
+    return
+  }
   if (e.code !== 'Space' || e.repeat) return
   if (onButton() || document.querySelector('dialog[open]')) return
   e.preventDefault()
@@ -2603,6 +2609,39 @@ renderShelf()
 dot.x = W / 2; dot.y = H / 2
 readScroll(); p = pRaw
 requestAnimationFrame(frame)
+
+// ── 전체 화면: F 키와 오른쪽 위 단추로 켜고 끈다 ──────────
+type FullscreenDoc = Document & { webkitFullscreenElement?: Element | null; webkitFullscreenEnabled?: boolean; webkitExitFullscreen?: () => Promise<void> | void }
+type FullscreenEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
+const fsDoc = document as FullscreenDoc
+const fsRoot = document.documentElement as FullscreenEl
+const isFullscreen = () => !!(fsDoc.fullscreenElement || fsDoc.webkitFullscreenElement)
+const canFullscreen = () =>
+  fsDoc.fullscreenEnabled === true ||
+  fsDoc.webkitFullscreenEnabled === true ||
+  (fsDoc.fullscreenEnabled === undefined && fsDoc.webkitFullscreenEnabled === undefined && !!(fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen))
+function syncFullscreen() {
+  const on = isFullscreen()
+  ui.fs.setAttribute('aria-pressed', on ? 'true' : 'false')
+  ui.fs.setAttribute('aria-label', on ? '전체 화면 끄기 (F)' : '전체 화면 켜기 (F)')
+  ui.fs.title = on ? '전체 화면 끄기 (F)' : '전체 화면 (F)'
+}
+async function toggleFullscreen() {
+  if (!canFullscreen()) return
+  try {
+    if (isFullscreen()) await (fsDoc.exitFullscreen?.() ?? fsDoc.webkitExitFullscreen?.())
+    else await (fsRoot.requestFullscreen?.() ?? fsRoot.webkitRequestFullscreen?.())
+  } catch { /* 막힌 화면 */ }
+}
+ui.fs.hidden = !canFullscreen()
+ui.fs.addEventListener('click', (e) => {
+  if (e.detail > 0) ui.fs.blur()
+  toggleFullscreen()
+})
+const onFullscreenChange = () => { syncFullscreen(); resize(); setRingVar() }
+document.addEventListener('fullscreenchange', onFullscreenChange)
+document.addEventListener('webkitfullscreenchange', onFullscreenChange)
+syncFullscreen()
 
 // ── 배경 소리: 소리는 기본으로 켜 둔다. 첫 손짓에 깨어난다 ──
 const SOUND_KEY = 'you-are-here:sound'
